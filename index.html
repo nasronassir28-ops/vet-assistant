@@ -567,7 +567,7 @@ body.in-vac nav{display:none}
 <section id="health2" class="panel">
  <div class="card"><h2>الشهادات الصحية</h2>
   <p class="small">شهادة واحدة لكل مربٍّ (ولو ظهر في أكثر من جزئية، فأرقام ظهوره في خانة الرقم ومجموع حيواناته)، كلها في ملف Word واحد. بيانات المربي من السجل بلغة النموذج.</p>
-  <div class="grid"><div><label for="hcCampaign">العملية</label><select id="hcCampaign" onchange="hcSelect(this.value)"></select></div><div><label for="hcDate">تاريخ الشهادة</label><input id="hcDate" type="date"></div></div>
+  <div class="grid"><div class="hidden"><label for="hcCampaign">العملية</label><select id="hcCampaign" onchange="hcSelect(this.value)"></select></div><div><label for="hcDate">تاريخ الشهادة</label><input id="hcDate" type="date"></div></div>
   <div class="actions"><button type="button" onclick="hcChooseMonths()">إدراج الحصائل الجزئية</button><button type="button" onclick="hcChooseTpl()">نموذج الشهادة</button></div>
   <div id="hcInfo" class="small"></div><div id="hcCalc"></div><div id="hcMsg"></div>
   <div class="hc-create">
@@ -2613,12 +2613,18 @@ async function hcBuildDocx(c,tplRec,buf,groups,date){
 }
 function ar0(t){return hasAr(t)?'ar':'fr'}
 /* ---------- واجهة الشهادات ---------- */
-function hcInit(){mnCamps('hcCampaign','camp2');hcRender()}
-function hcSelect(id){MN.camp2=id;HC.camp=id;HC.months=null;HC.tpl=null;HC.ext=[];hcRender()}
+/* حفظ آخر اختيارات الشهادات (الملفات المدرجة والنموذج) حتى يغيّرها المستعمل */
+const hcKey=()=>'vet_hc_'+(BR.cur||'')+'|'+(BR.vac||'');
+function hcSaved(){try{return JSON.parse(localStorage.getItem(hcKey())||'{}')||{}}catch(e){return {}}}
+function hcRemember(){try{const o=hcSaved(),m=hcMainTpl();localStorage.setItem(hcKey(),JSON.stringify({camp:MN.camp2,ext:HC.ext||[],months:HC.months,tplId:HC.tpl?HC.tpl.rec.id:(o.tplId||''),mainId:HC.tpl?(m?m.id:''):(o.mainId||'')}))}catch(e){}}
+function hcRestore(camp){const o=hcSaved(),same=o.camp===camp;MN.camp2=camp;HC.camp=camp;HC.ext=same?(o.ext||[]):[];HC.months=same?o.months:null;HC.tpl=null;HC._tried='';HC.key=hcKey()+'~'+camp}
+function hcInit(){const ids=brCamps().map(c=>c.id),o=hcSaved(),camp=ids.includes(o.camp)?o.camp:ids.includes(MN.camp2)?MN.camp2:(ids[0]||'');
+ const m=hcMainTpl();if(HC.key!==hcKey()+'~'+camp||(HC.tpl&&m&&o.mainId&&o.mainId!==m.id))hcRestore(camp);MN.camp2=camp;mnCamps('hcCampaign','camp2');hcRender()}
+function hcSelect(id){hcRestore(id);hcRender()}
 function hcMonthsAll(){const c=db.campaigns.find(x=>x.id===(MN.camp2||HC.camp));return c?mnMonthsInfo(c.id):[]}
 /* نموذج الشهادة المعتمد: آخر نموذج أُدرج في «نماذج العمل» (ما أُخذ من الهاتف مؤقت ولا يُحسب) */
 function hcMainTpl(){const list=db.templates.filter(t=>t.kind==='health'&&!t.temp&&tplBrOK(t)),m=BR.vac?list.filter(t=>t.vaccine===BR.vac):[];return (m.length?m:list).slice(-1)[0]||null}
-async function hcAutoTpl(){try{const t=hcMainTpl();if(!t)return;const buf=await blobGet(t.id);if(!buf)return;const c=db.campaigns.find(x=>x.id===MN.camp2)||{analysis:{columns:[]}};t.analysis=t.analysis||{};HC.tpl={rec:t,buf};t.analysis.health=await hcAnalyze(buf,c.analysis.columns);t.lastUsedAt=today();persist();hcRender()}catch(e){HC.tpl=null}}
+async function hcAutoTpl(){try{const o=hcSaved(),m=hcMainTpl(),changed=!!(o.mainId&&m&&o.mainId!==m.id),t=(!changed&&db.templates.find(x=>x.id===o.tplId))||m;if(!t)return;if(changed){HC.ext=[];HC.months=null}const buf=await blobGet(t.id);if(!buf)return;const c=db.campaigns.find(x=>x.id===MN.camp2)||{analysis:{columns:[]}};t.analysis=t.analysis||{};HC.tpl={rec:t,buf};t.analysis.health=await hcAnalyze(buf,c.analysis.columns);t.lastUsedAt=today();persist();hcRender()}catch(e){HC.tpl=null}}
 function hcTplPick(){return new Promise(function(resolve){
  var main=hcMainTpl();
  var old=document.getElementById('hcTplCard');if(old)old.remove();
@@ -2636,7 +2642,7 @@ function hcTplPick(){return new Promise(function(resolve){
    inp.click();done=true;back.remove()}
  });
  s1();document.body.appendChild(back)})}
-async function hcChooseTpl(){const r=await hcTplPick();if(!r)return;HC.tpl=r;{try{r.rec.analysis.health=await hcAnalyze(r.buf,(db.campaigns.find(x=>x.id===MN.camp2)||{analysis:{columns:[]}}).analysis.columns);persist()}catch(e){alert('تعذر تحليل النموذج: '+e.message);HC.tpl=null}}hcRender()}
+async function hcChooseTpl(){const r=await hcTplPick();if(!r)return;const was=HC.tpl?HC.tpl.rec.id:hcSaved().tplId;if(was&&was!==r.rec.id){HC.ext=[];HC.months=null}HC.tpl=r;{try{r.rec.analysis.health=await hcAnalyze(r.buf,(db.campaigns.find(x=>x.id===MN.camp2)||{analysis:{columns:[]}}).analysis.columns);persist()}catch(e){alert('تعذر تحليل النموذج: '+e.message);HC.tpl=null}}hcRender()}
 /* ---------- قراءة جزئية خارجية (من الهاتف أو قاعدة البيانات) ---------- */
 function hcMapHeader(c,label){
  const cols=c.analysis.columns,f=canonicalWordField(label);
@@ -2726,7 +2732,7 @@ function hcCompute(){
 function hcRender(){
  const info=$('hcInfo'),box=$('hcCalc');if(!db.campaigns.length){info.textContent='أنشئ عملية أولا من «الحصيلة الجزئية».';box.innerHTML='';return}
  if(!$('hcDate').value)$('hcDate').value=today();
- hcClearOut();const r=hcCompute();HC.last=r;if(!r){box.innerHTML='';return}
+ hcClearOut();const r=hcCompute();HC.last=r;if(r)hcRemember();if(!r){box.innerHTML='';return}
  if(!HC.tpl){const _k=String(HC.camp)+'|'+(BR.vac||'');if(HC._tried!==_k){HC._tried=_k;hcAutoTpl()}}
  const infos=mnMonthsInfo(r.c.id);
  info.innerHTML='النموذج: <strong>'+(HC.tpl?esc(HC.tpl.rec.name):'لم يُختر بعد')+'</strong> — الأشهر: <strong>'+(r.keys.length?r.keys.map(ptMonthLabel).join('، '):'—')+'</strong>'+((HC.ext||[]).length?' — ملفات مدرجة: <strong>'+HC.ext.map(e=>esc(e.name)+' ('+e.rows+')').join('، ')+'</strong>':'');
@@ -2876,7 +2882,7 @@ function hcArchiveLine(c){
  let stale=false;if(f&&!f.ext){const infos=mnMonthsInfo(c.id);const parts=infos.filter(i=>(f.months||[]).includes(i.key)).flatMap(i=>i.parts);stale=hcHash(hcGroups(c,parts))!==String(f.stamp||'').split('|')[0]}
  return '<div class="tpl-card"><strong>📜 الشهادات الصحية</strong> '+(f?(stale?'<span class="fld-bad">⚠ قديمة — تغيّرت الجزئيات أو السجل بعدها</span>':'<span class="fld-ok">✓ جاهزة — '+f.count+' شهادة'+(f.issues?' ('+f.issues+' فيها نقص)':'')+'</span>'):'<span class="small">لم تُنشأ بعد</span>')+'<div class="actions">'+(f?'<button type="button" class="secondary" onclick="ptDownloadFile(\''+f.id+'\')">تنزيل</button><button type="button" class="danger" onclick="ptDeleteFile(\''+f.id+'\')">حذف الملف</button>':'')+'<button type="button" class="secondary" onclick="hcGo(\''+c.id+'\')">'+(f?'فتح الشهادات':'إنشاء الشهادات')+'</button></div></div>';
 }
-function hcGo(cid){MN.camp2=cid;HC.camp=cid;HC.months=null;HC.tpl=null;HC.ext=[];showTab('health2');mnCamps('hcCampaign','camp2');hcRender()}
+function hcGo(cid){showTab('health2');hcRestore(cid);mnCamps('hcCampaign','camp2');hcRender()}
 
 /* ===== القائمة الاسمية للمربين (Excel): سطر لكل مربٍّ على نموذج المستخدم ===== */
 const NL={camp:'',months:null,tpl:null,last:null};
