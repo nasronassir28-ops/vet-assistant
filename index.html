@@ -2839,7 +2839,9 @@ async function hcDocxToHtml(blob){
   if(n.localName==='p'){const o=paraHtml(n);if(o.pb&&/pageBreakBefore/.test(new XMLSerializer().serializeToString(n)))out+='<div style="break-before:page"></div>';out+=o.html;if(o.pb&&!/pageBreakBefore/.test(new XMLSerializer().serializeToString(n)))out+='<div style="break-after:page;page-break-after:always"></div>'}
   else if(n.localName==='tbl')out+=tblHtml(n);
  });
- const full=(await docxHeaderHtml(zip,W,body.textContent,true))+out;
+ /* ترويسة Word تتكرر في أعلى كل شهادة لا في الأولى فقط */
+ const head=await docxHeaderHtml(zip,W,body.textContent,true);
+ const full=head+out.replace(/<div style="break-after:page;page-break-after:always"><\/div>|<div style="break-before:page"><\/div>/g,m=>m+head);
  return pageW?'<div style="width:'+pageW+'px;margin:0 auto;position:relative">'+full+'</div>':full;
 }
 async function hcDownloadPrint(){
