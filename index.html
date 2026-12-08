@@ -2393,16 +2393,17 @@ async function arcDocHtml(buf,isX){
  function para(p){
   const ppr=ch(p,'pPr'),bidi=!!(ppr&&ch(ppr,'bidi'));let st='';
   const jc=ppr&&val(ch(ppr,'jc'));if(jc)st+='text-align:'+({both:'justify',center:'center',left:'start',start:'start',right:'end',end:'end'}[jc]||'start')+';';
-  let h='';
+  let h='',pb=false;
   const runs=n=>Array.from(n.children).forEach(r=>{
    if(r.localName==='hyperlink'||r.localName==='smartTag'||r.localName==='sdt'||r.localName==='sdtContent'){runs(r);return}
    if(r.localName!=='r')return;
    const rpr=ch(r,'rPr');let s='';const sz=rpr&&val(ch(rpr,'sz'));if(sz)s+='font-size:'+(+sz/2)+'pt;';
    {const rf=rpr&&ch(rpr,'rFonts');const g=k=>rf?(rf.getAttributeNS(W,k)||rf.getAttribute('w:'+k)||''):'';const ar=/[\u0600-\u06FF]/.test(r.textContent);const a=g('ascii')||g('hAnsi')||dF.a,c=g('cs')||dF.c;const nm=ar?(c||a):(a||c);if(nm&&!/[;"'{}<>]/.test(nm))s+="font-family:'"+nm+"','ArEmbed',Tahoma,Arial,sans-serif;"}
-   let t='';Array.from(r.children).forEach(x=>{if(x.localName==='t')t+=esc(x.textContent);else if(x.localName==='tab')t+='&emsp;';else if(x.localName==='br')t+='<br>';else if(x.localName==='pict'||x.localName==='AlternateContent')t+=txbxBox(x,W)});
+   let t='';Array.from(r.children).forEach(x=>{if(x.localName==='t')t+=esc(x.textContent);else if(x.localName==='tab')t+='&emsp;';else if(x.localName==='br'){if((x.getAttributeNS(W,'type')||x.getAttribute('w:type'))==='page')pb=true;else t+='<br>'}else if(x.localName==='pict'||x.localName==='AlternateContent')t+=txbxBox(x,W)});
    if(!t)return;if(on(rpr,'b'))t='<b>'+t+'</b>';if(on(rpr,'i'))t='<i>'+t+'</i>';if(on(rpr,'u'))t='<u>'+t+'</u>';
    h+=s?'<span style="'+s+'">'+t+'</span>':t});
-  runs(p);return '<p data-pi="'+_allP.indexOf(p)+'" dir="'+(bidi?'rtl':'auto')+'" style="'+st+'">'+(h||'&nbsp;')+'</p>';
+  runs(p);const before=ppr&&ch(ppr,'pageBreakBefore')&&on(ppr,'pageBreakBefore');
+  return (before?'<div style="break-before:page"></div>':'')+'<p data-pi="'+_allP.indexOf(p)+'" dir="'+(bidi?'rtl':'auto')+'" style="'+st+'">'+(h||'&nbsp;')+'</p>'+(pb?'<div style="break-after:page;page-break-after:always"></div>':'');
  }
  function tbl(t){
   const pr=ch(t,'tblPr'),rtl=!!(pr&&ch(pr,'bidiVisual'));
