@@ -2616,23 +2616,22 @@ function ar0(t){return hasAr(t)?'ar':'fr'}
 function hcInit(){mnCamps('hcCampaign','camp2');hcRender()}
 function hcSelect(id){MN.camp2=id;HC.camp=id;HC.months=null;HC.tpl=null;HC.ext=[];hcRender()}
 function hcMonthsAll(){const c=db.campaigns.find(x=>x.id===(MN.camp2||HC.camp));return c?mnMonthsInfo(c.id):[]}
-async function hcAutoTpl(){try{const list=db.templates.filter(t=>t.kind==='health'&&tplBrOK(t)).sort((a,b)=>(b.lastUsedAt||'').localeCompare(a.lastUsedAt||'')||b.addedAt.localeCompare(a.addedAt));const m=BR.vac?list.filter(t=>t.vaccine===BR.vac):[];const t=m[0]||((BR.vac&&list.length===1)?list[0]:null);if(!t)return;const buf=await blobGet(t.id);if(!buf)return;const c=db.campaigns.find(x=>x.id===MN.camp2)||{analysis:{columns:[]}};t.analysis=t.analysis||{};HC.tpl={rec:t,buf};t.analysis.health=await hcAnalyze(buf,c.analysis.columns);t.lastUsedAt=today();persist();hcRender()}catch(e){HC.tpl=null}}
+/* نموذج الشهادة المعتمد: آخر نموذج أُدرج في «نماذج العمل» (ما أُخذ من الهاتف مؤقت ولا يُحسب) */
+function hcMainTpl(){const list=db.templates.filter(t=>t.kind==='health'&&!t.temp&&tplBrOK(t)),m=BR.vac?list.filter(t=>t.vaccine===BR.vac):[];return (m.length?m:list).slice(-1)[0]||null}
+async function hcAutoTpl(){try{const t=hcMainTpl();if(!t)return;const buf=await blobGet(t.id);if(!buf)return;const c=db.campaigns.find(x=>x.id===MN.camp2)||{analysis:{columns:[]}};t.analysis=t.analysis||{};HC.tpl={rec:t,buf};t.analysis.health=await hcAnalyze(buf,c.analysis.columns);t.lastUsedAt=today();persist();hcRender()}catch(e){HC.tpl=null}}
 function hcTplPick(){return new Promise(function(resolve){
- var list=db.templates.filter(function(t){return t.kind==='health'&&tplBrOK(t)}).sort(function(a,b){return (b.lastUsedAt||'').localeCompare(a.lastUsedAt||'')||b.addedAt.localeCompare(a.addedAt)});
+ var main=hcMainTpl();
  var old=document.getElementById('hcTplCard');if(old)old.remove();
  var back=document.createElement('div');back.id='hcTplCard';back.className='sheet-back';back.style.cssText='position:fixed;inset:0;z-index:9999;background:#0008;display:flex;align-items:flex-start;justify-content:center;padding:70px 14px';
  var done=false;function fin(v){if(done)return;done=true;back.remove();resolve(v)}
- function s1(){back.innerHTML='<div class="sheet" style="width:100%;max-width:420px"><h2 style="margin:0 0 10px">نموذج الشهادة الصحية</h2><div class="hc-pop-btns"><button type="button" data-phone>📱 من الهاتف</button>'+(list.length?'<button type="button" data-lib>📋 من نماذج العمل ('+list.length+')</button>':'')+'</div>'+(list.length?'':'<p class="small">لا توجد نماذج شهادات في «نماذج العمل».</p>')+'<div class="actions"><button type="button" class="secondary" data-cancel>إغلاق</button></div></div>'}
- function s2(){back.innerHTML='<div class="sheet" style="width:100%;max-width:420px;max-height:80vh;overflow:auto"><h2 style="margin:0 0 10px">نماذج العمل</h2>'+list.map(function(t){return '<div class="tpl-card"><h3>'+esc(t.name)+'</h3><span class="small">'+(t.format==='docx'?'Word':'Excel')+(t.lastUsedAt?' — آخر استعمال '+esc(t.lastUsedAt):'')+'</span><div class="actions"><button type="button" data-pick="'+t.id+'">اختيار</button></div></div>'}).join('')+'<div class="actions"><button type="button" class="secondary" data-back1>رجوع</button></div></div>'}
+ function s1(){back.innerHTML='<div class="sheet" style="width:100%;max-width:420px"><h2 style="margin:0 0 10px">نموذج الشهادة الصحية</h2>'+(main?'<div class="tpl-card"><h3>'+esc(main.name)+'</h3><span class="small">من «نماذج العمل»</span><div class="actions"><button type="button" data-pick="'+main.id+'">اختيار</button></div></div>':'<p class="small">لا يوجد نموذج شهادة في «نماذج العمل».</p>')+'<div class="hc-pop-btns"><button type="button" data-phone>📱 من الهاتف</button></div><div class="actions"><button type="button" class="secondary" data-cancel>إغلاق</button></div></div>'}
  back.addEventListener('click',async function(e){var t=e.target;if(!t.hasAttribute)return;
   if(t===back||t.hasAttribute('data-cancel'))return fin(null);
-  if(t.hasAttribute('data-lib'))return s2();
-  if(t.hasAttribute('data-back1'))return s1();
   var id=t.getAttribute('data-pick');
   if(id){var tt=db.templates.find(function(x){return x.id===id});var buf=await blobGet(id);if(!tt||!buf){alert('تعذر قراءة النموذج من الذاكرة.');return}tt.lastUsedAt=today();persist();return fin({rec:tt,buf:buf})}
   if(t.hasAttribute('data-phone')){
    var inp=document.createElement('input');inp.type='file';inp.accept='.docx';inp.style.display='none';document.body.appendChild(inp);
-   inp.addEventListener('change',async function(ev){var f=ev.target.files[0];inp.remove();if(!f){resolve(null);return}var r=await tplAddFile(f,{kind:'health'});if(!r){resolve(null);return}r.rec.lastUsedAt=today();persist();resolve({rec:r.rec,buf:r.buf})});
+   inp.addEventListener('change',async function(ev){var f=ev.target.files[0];inp.remove();if(!f){resolve(null);return}var r=await tplAddFile(f,{kind:'health'});if(!r){resolve(null);return}db.templates=db.templates.filter(function(x){return !x.temp});db.templates.push(r.rec);r.rec.temp=true;r.rec.lastUsedAt=today();persist();resolve({rec:r.rec,buf:r.buf})});
    inp.addEventListener('cancel',function(){inp.remove();resolve(null)});
    inp.click();done=true;back.remove()}
  });
