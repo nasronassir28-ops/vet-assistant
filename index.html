@@ -2536,13 +2536,15 @@ function hcGroups(c,parts){
  const sc=cols.find(x=>x.field==='sheep')||mnUsedCols(c)[0],ec=cols.find(x=>x.field==='ewes');
  const map=new Map(),order=[];let seq=0;
  parts.forEach(p=>p.rows.forEach(r=>{
-  if(!ptRowFilled(c,r))return;seq++;const nm=String(r.values[nc.i]||'').trim(),cin=cc?String(r.values[cc.i]||'').trim():'';
+  if(!ptRowFilled(c,r)||!ptHasCounts(c,r))return;seq++;const nm=String(r.values[nc.i]||'').trim(),cin=cc?String(r.values[cc.i]||'').trim():'';
+  const val=f=>{const x=cols.find(y=>y.field===f);return x?String(r.values[x.i]||'').trim():''},father=val('fatherFr')||val('fatherAr');
   let b=r.breederId?db.breeders.find(x=>x.id===r.breederId):null;
-  if(!b){const m=Match.find(nm,{cin});if(m&&['cin','exact','high'].includes(m.kind))b=db.breeders.find(x=>x.id===m.b.id)||null}
-  const key=b?b.id:(normalizeHeader(nm)+'#'+cin);let g=map.get(key);
+  if(!b){const m=Match.find(nm,{cin,card:val('card'),father:[val('fatherFr'),val('fatherAr')]});if(m&&['cin','exact','high'].includes(m.kind)&&Math.max(0,...Match.namesOf(m.b).map(n=>Match.score(Match.tokens(nm),Match.tokens(n))))>=0.75)b=db.breeders.find(x=>x.id===m.b.id)||null}
+  const key=(b?b.id:normalizeHeader(nm))+'#'+cin+'#'+normalizeHeader(father);let g=map.get(key);
   if(!g){g={key,b,rowName:nm,nums:[],sums:{},rows:[]};map.set(key,g);order.push(g)}
-  g.nums.push(seq);g.rows.push(r);cols.forEach(col=>{if(col.field!=='number'&&ptIsNum(col))g.sums[col.i]=(g.sums[col.i]||0)+mnN(r.values[col.i])});
+  g.nums.push(r.no||seq);g.rows.push(r);cols.forEach(col=>{if(col.field!=='number'&&ptIsNum(col))g.sums[col.i]=(g.sums[col.i]||0)+mnN(r.values[col.i])});
  }));
+ const nos=order.flatMap(g=>g.nums);if(new Set(nos.map(String)).size!==nos.length){let k=0;const all=order.flatMap(g=>g.nums.map((n,i)=>({g,i})));all.forEach(x=>x.g.nums[x.i]=++k)}
  return order.map(g=>({...g,number:g.nums.join(' - '),sheep:cols.find(x=>x.field==='sheep')?(g.sums[sc.i]||0):mnUsedCols(c).reduce((t,x)=>t+(g.sums[x.i]||0),0),ewes:ec?(g.sums[ec.i]||0):null}));
 }
 const hasAr=s=>/[\u0600-\u06FF]/.test(String(s||''));
@@ -2655,11 +2657,11 @@ async function hcReadExternal(c,name,buf){
  else throw new Error('الصيغ المدعومة: Word (docx) وExcel (xlsx)');
  const rowsOut=[];
  tables.forEach(rows=>{
-  let hi=-1,map=null;
+  let hi=-1,map=null,ni=-1;
   for(let ri=0;ri<Math.min(rows.length,15);ri++){
    const m=(rows[ri]||[]).map(x=>{const t=String(x==null?'':x).replace(/\s+/g,' ').trim();return t?hcMapHeader(c,t):null});
    const hasName=m.some(x=>x&&PT.NAME.includes(x.field)),hasCnt=m.some(x=>x&&x.field!=='number'&&ptIsNum(x));
-   if(hasName&&hasCnt){hi=ri;map=m;break}
+   if(hasName&&hasCnt){hi=ri;map=m;ni=(rows[ri]||[]).findIndex(x=>canonicalWordField(String(x||''))==='number'||/^\s*(n\s*[°º]|الرقم)\s*$/i.test(String(x||'')));break}
   }
   if(hi<0)return;
   for(let i=hi+1;i<rows.length;i++){
@@ -2668,7 +2670,8 @@ async function hcReadExternal(c,name,buf){
    const values={};map.forEach((col,k)=>{if(!col)return;const v=r[k]||'';if(v!==''&&(values[col.i]===undefined||values[col.i]===''))values[col.i]=v});
    const nm=c.analysis.columns.filter(x=>PT.NAME.includes(x.field)).map(x=>values[x.i]).find(v=>v&&/[A-Za-z\u00C0-\u024F\u0600-\u06FF]/.test(v));
    if(!nm)continue;
-   rowsOut.push({breederId:'',values,manual:{}});
+   const no=ni>=0?parseInt(r[ni],10):0;
+   rowsOut.push({breederId:'',values,manual:{},no:no>0?no:0});
   }
  });
  if(!rowsOut.length)throw new Error('لم أجد في الملف جدول مربين بأعمدة (الاسم، عدد الملقحين).');
@@ -2711,7 +2714,7 @@ function hcChooseMonths(){
 }
 function hcCompute(){
  const c=db.campaigns.find(x=>x.id===MN.camp2);if(!c)return null;
- const infos=mnMonthsInfo(c.id),keys=HC.months||infos.map(i=>i.key);const parts=infos.filter(i=>keys.includes(i.key)).flatMap(i=>i.parts).concat((HC.ext||[]).flatMap(e=>e.parts).filter(p=>p.campaignId===c.id));
+ const infos=mnMonthsInfo(c.id),keys=HC.months||((HC.ext||[]).some(e=>e.parts.some(p=>p.campaignId===c.id))?[]:infos.map(i=>i.key));const parts=infos.filter(i=>keys.includes(i.key)).flatMap(i=>i.parts).concat((HC.ext||[]).flatMap(e=>e.parts).filter(p=>p.campaignId===c.id));
  const groups=hcGroups(c,parts);const an=HC.tpl&&HC.tpl.rec.analysis.health;const date=$('hcDate').value;
  const rows=groups.map(g=>({g,miss:an?hcCheck(c,g,date,an):[]}));
  const issues=[];if(!parts.length)issues.push('لا جزئيات مملوءة في الأشهر المختارة ولا في الملفات المدرجة.');if(!HC.tpl)issues.push('لم يُختر نموذج الشهادة بعد.');
