@@ -32,13 +32,13 @@ private val IC = RegexOption.IGNORE_CASE
 private val DATE = "\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{2,4}"
 
 /** يطبق اسم الولاية ومكان التحرير إن وُجدا. */
-private fun profReplace(pp: Element, cfg: DocCfg) {
+fun profReplace(pp: Element, cfg: DocCfg) {
     if (cfg.wilaya.isNotEmpty()) replaceInParagraph(pp, rx("(Wilaya\\s+De\\s+)(\\S.*?)(?=\\s{2,}|\\s+Inspection|\\s*$)")) { it.groupValues[1] + cfg.wilaya }
     if (cfg.place.isNotEmpty()) replaceInParagraph(pp, rx("(Fait\\s+[àa]\\s*:?\\s*)(\\S.*?)(?=\\s+le\\s*:|\\s*$)")) { it.groupValues[1] + cfg.place + " " }
 }
 
 /** يدمج سطر «PERIODE DU ... au ...» داخل صندوق النص مع سطر BILAN السابق له. */
-private fun mergePeriodLine(root: Element) {
+fun mergePeriodLine(root: Element) {
     for (pp in root.deep("p")) {
         val par = pp.parentNode as? Element ?: continue
         if (par.localName != "txbxContent") continue
