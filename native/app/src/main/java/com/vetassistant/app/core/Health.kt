@@ -362,13 +362,6 @@ fun buildHealth(template: ByteArray, cols: List<Col>, cfg: HcCfg, groups: List<H
     return HcResult(docx.toBytes(), unmatched)
 }
 
-/**
- * أسطر أعداد في الشهادة لا يقابلها أي عمود في الجزئية (مثل «عدد الماعز الملقحة»).
- * يقترح التطبيق إضافتها تلقائياً كأعمدة عددية في جدول الإدخال، فتُملأ الشهادة بدل ترك نقاط.
- */
+/** أسطر أعداد في الشهادة لا يقابلها أي عمود في الجزئية: لا يضيف التطبيق شيئاً من عنده، بل ينبّه المستخدم فقط. */
 fun hcMissingColumns(an: HcAnalysis, cols: List<Col>): List<String> =
     an.countLabels.filter { hcKeyForLabel(it, cols) == "unmatched" }.map { clean(it) }.distinct()
-
-/** يبني أعمدة عددية إضافية من تلك العناوين، بفهارس تبدأ من startIndex. */
-fun hcExtraCols(labels: List<String>, startIndex: Int): List<Col> =
-    labels.mapIndexed { k, l -> Col(startIndex + k, l, "extra", true) }
