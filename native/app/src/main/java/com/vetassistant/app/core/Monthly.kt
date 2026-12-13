@@ -161,7 +161,8 @@ fun buildMonthly(template: ByteArray, cols: List<Col>?, cfg: DocCfg, ctx: Monthl
     for (it in toFill) {
         val key = if (!it.keyUser.isNullOrEmpty()) it.keyUser!! else it.key
         if (key.isEmpty()) continue
-        val raw: Long = if (key == "blank") continue else (ctx.values[key] ?: continue)
+        val blank = key == "blank"
+        val raw: Long = if (blank) 0L else (ctx.values[key] ?: continue)
         var vv = raw
         if (ctx.vc > 1 && key in listOf("used", "lost", "remaining", "opening") && !Regex("\\bSAT\\b|\\sO\\s*$", RegexOption.IGNORE_CASE).containsMatchIn(it.label)) vv = raw * ctx.vc
         var done = false
@@ -172,13 +173,13 @@ fun buildMonthly(template: ByteArray, cols: List<Col>?, cfg: DocCfg, ctx: Monthl
                 if (done) break
                 val cs = r.cells()
                 if (it.layout == "v" && cs.size == 2 && clean(cs[0].text()) == it.label) {
-                    setCellText(cs[1], vv.toString()); done = true
+                    setCellText(cs[1], if (blank) "" else vv.toString()); done = true
                 } else if (it.layout == "h") {
                     val hcell = cellAt(r, it.hcol)
                     val tr = rows.getOrNull(ri + it.dr)
                     if (tr != null && hcell != null && hcell.start == it.hcol && clean(hcell.tc.text()) == (it.htext ?: it.label)) {
                         val vcell = cellAt(tr, it.col)
-                        if (vcell != null) { setCellText(vcell.tc, vv.toString()); done = true }
+                        if (vcell != null) { setCellText(vcell.tc, if (blank) "" else vv.toString()); done = true }
                     }
                 }
             }

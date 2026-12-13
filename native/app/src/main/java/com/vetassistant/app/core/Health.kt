@@ -6,6 +6,15 @@ import org.w3c.dom.Element
 
 class HcRule(val id: String, val lang: String, val keys: List<String>, val test: Regex, val apply: (Element, Map<String, String>) -> Boolean)
 
+/** يستبدل رقم AVN في السطر إن وُجد (يُرجع false دائماً ليكمل استبدال المنطقة). */
+private fun hcAvn(p: Element, v: Map<String, String>): Boolean {
+    if (v["avn"].isNullOrEmpty() || v["avn"]!!.startsWith(".")) return false
+    replaceInParagraph(p, rx("(AVN[\\s\\u200e\\u200f]*[:：]?[\\s\\u200e\\u200f]*)(\\d+)")) { it.groupValues[1] + v["avn"] }
+    replaceInParagraph(p, rx("(\\d+)(\\s*[:：]\\s*AVN)")) { v["avn"] + it.groupValues[2] }
+    return false
+}
+private infix fun Boolean.or(o: Boolean) = this || o
+
 private val NUM_LAST = rx("((?:رقم|N[°ºo])\\s*[:：]\\s*)(\\S*)\\s*$")
 
 val HC_RULES: List<HcRule> = listOf(
@@ -29,10 +38,10 @@ val HC_RULES: List<HcRule> = listOf(
             replaceInParagraph(p, rx("(Commune\\s*[:：]?\\s*)(.*)$")) { it.groupValues[1] + v["municipality"] }
     },
     HcRule("area_ar", "ar", listOf("area"), rx("منطقة\\s*[:：]")) { p, v ->
-        replaceInParagraph(p, rx("(منطقة\\s*[:：]?\\s*)(.*?)(?=\\s*(?:\\d{3,}\\s*[:：]\\s*AVN|AVN)|$)")) { it.groupValues[1] + v["area"] }
+        hcAvn(p, v) or replaceInParagraph(p, rx("(منطقة\\s*[:：]?\\s*)(.*?)(?=\\s*(?:\\d{3,}\\s*[:：]\\s*AVN|AVN)|$)")) { it.groupValues[1] + v["area"] }
     },
     HcRule("area_fr", "fr", listOf("area"), rx("\\bZone(?:\\s+lieu)?\\s*[:：]")) { p, v ->
-        replaceInParagraph(p, rx("(Zone(?:\\s+lieu)?\\s*[:：]?\\s*)(.*?)(?=\\s*AVN|$)")) { it.groupValues[1] + v["area"] }
+        hcAvn(p, v) or replaceInParagraph(p, rx("(Zone(?:\\s+lieu)?\\s*[:：]?\\s*)(.*?)(?=\\s*AVN|$)")) { it.groupValues[1] + v["area"] }
     },
     HcRule("place_ar", "ar", listOf("place", "date"), rx("حرر\\s*في")) { p, v ->
         replaceInParagraph(p, rx("(حرر\\s*في\\s*[:：]?\\s*)(.*?)(\\s*بتاريخ\\s*[:：]?\\s*)(.*)$")) { it.groupValues[1] + v["place"] + it.groupValues[3] + v["date"] } ||
@@ -48,6 +57,12 @@ val HC_RULES: List<HcRule> = listOf(
     },
     HcRule("insp_ar", "ar", listOf("wilaya"), rx("^\\s*المفتشي\\S*\\s+البيطري\\S*\\s+للولاي")) { p, v ->
         replaceInParagraph(p, rx("(المفتشي\\S*\\s+البيطري\\S*\\s+للولاي\\u0640*ة\\s*)(.*)$")) { it.groupValues[1] + v["wilaya"] }
+    },
+    HcRule("vet_ar", "ar", listOf("vet"), rx("(?:ال|لل)ط\\u0640*ب\\u0640*ي\\u0640*ب\\u0640*\\s+ال\\u0640*ب\\u0640*ي\\u0640*ط\\u0640*ر\\u0640*ي\\u0640*\\s*[:：]")) { p, v ->
+        replaceInParagraph(p, rx("((?:ال|لل)ط\\u0640*ب\\u0640*ي\\u0640*ب\\u0640*\\s+ال\\u0640*ب\\u0640*ي\\u0640*ط\\u0640*ر\\u0640*ي\\u0640*\\s*[:：]\\s*)(.*)$")) { it.groupValues[1] + v["vet"] }
+    },
+    HcRule("vet_fr", "fr", listOf("vet"), rx("V[ée]t[ée]rinaire\\s+(?:Mandat[ée]e?)?\\s*[:：]")) { p, v ->
+        replaceInParagraph(p, rx("(V[ée]t[ée]rinaire\\s+(?:Mandat[ée]e?)?\\s*[:：]\\s*)(.*?)(?=\\s+AVN|$)")) { it.groupValues[1] + v["vet"] }
     },
     HcRule("number", "", listOf("number"), rx("^.{0,60}(?:رقم|N[°ºo])\\s*[:：]\\s*\\S*\\s*$")) { p, v -> replaceInParagraph(p, NUM_LAST) { it.groupValues[1] + v["number"] } },
 )
@@ -289,7 +304,7 @@ fun hcCheck(cols: List<Col>, cfg: HcCfg, g: HcGroup, date: String, an: HcAnalysi
     val um = an.countLabels.filter { hcKeyForLabel(it, cols) == "unmatched" }
     if (um.isNotEmpty()) miss.add("لا يوجد عمود في الجزئية لـ: " + um.joinToString("، "))
     else if ("ewes" in an.counts && g.ewes == null) miss.add("عدد النعاج ناقص (لا يوجد عمود النعاج في الجزئية)")
-    val names = mapOf("name" to "الاسم", "father" to "اسم الأب", "area" to "المنطقة", "municipality" to "البلدية", "daira" to "الدائرة", "cin" to "رقم بطاقة التعريف", "wilaya" to "الولاية")
+    val names = mapOf("name" to "الاسم", "father" to "اسم الأب", "area" to "المنطقة", "municipality" to "البلدية", "daira" to "الدائرة", "cin" to "رقم بطاقة التعريف", "wilaya" to "الولاية", "vet" to "اسم الطبيب البيطري")
     for ((id, lang) in an.rules) {
         val r = HC_RULES.first { it.id == id }
         for (k in r.keys) {

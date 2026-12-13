@@ -34,6 +34,7 @@ private val DATE = "\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{2,4}"
 /** يطبق اسم الولاية ومكان التحرير إن وُجدا. */
 fun profReplace(pp: Element, cfg: DocCfg) {
     if (cfg.wilaya.isNotEmpty()) replaceInParagraph(pp, rx("(Wilaya\\s+De\\s+)(\\S.*?)(?=\\s{2,}|\\s+Inspection|\\s*$)")) { it.groupValues[1] + cfg.wilaya }
+    if (cfg.place.isNotEmpty()) replaceInParagraph(pp, rx("(Zone\\s+de\\s+vaccination\\s*:?\\s*)(\\S.*)$")) { it.groupValues[1] + cfg.place }
     if (cfg.place.isNotEmpty()) replaceInParagraph(pp, rx("(Fait\\s+[àa]\\s*:?\\s*)(\\S.*?)(?=\\s+le\\s*:|\\s*$)")) { it.groupValues[1] + cfg.place + " " }
 }
 
