@@ -33,8 +33,8 @@ private val DATE = "\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{2,4}"
 
 /** يطبق اسم الولاية ومكان التحرير إن وُجدا. */
 private fun profReplace(pp: Element, cfg: DocCfg) {
-    if (cfg.wilaya.isNotEmpty()) replaceInParagraph(pp, Regex("(Wilaya\\s+De\\s+)(\\S.*?)(?=\\s{2,}|\\s+Inspection|\\s*$)", IC)) { it.groupValues[1] + cfg.wilaya }
-    if (cfg.place.isNotEmpty()) replaceInParagraph(pp, Regex("(Fait\\s+[àa]\\s*:?\\s*)(\\S.*?)(?=\\s+le\\s*:|\\s*$)", IC)) { it.groupValues[1] + cfg.place + " " }
+    if (cfg.wilaya.isNotEmpty()) replaceInParagraph(pp, rx("(Wilaya\\s+De\\s+)(\\S.*?)(?=\\s{2,}|\\s+Inspection|\\s*$)")) { it.groupValues[1] + cfg.wilaya }
+    if (cfg.place.isNotEmpty()) replaceInParagraph(pp, rx("(Fait\\s+[àa]\\s*:?\\s*)(\\S.*?)(?=\\s+le\\s*:|\\s*$)")) { it.groupValues[1] + cfg.place + " " }
 }
 
 /** يدمج سطر «PERIODE DU ... au ...» داخل صندوق النص مع سطر BILAN السابق له. */
@@ -42,11 +42,11 @@ private fun mergePeriodLine(root: Element) {
     for (pp in root.deep("p")) {
         val par = pp.parentNode as? Element ?: continue
         if (par.localName != "txbxContent") continue
-        if (!Regex("^\\s*P[ÉE]RIODE\\s*DU", IC).containsMatchIn(pp.text())) continue
+        if (!rx("^\\s*P[ÉE]RIODE\\s*DU").containsMatchIn(pp.text())) continue
         var prev: Node? = pp.previousSibling
         while (prev != null && prev.nodeType != Node.ELEMENT_NODE) prev = prev.previousSibling
         val pe = prev as? Element ?: continue
-        if (pe.localName != "p" || !Regex("BILAN", IC).containsMatchIn(pe.text())) continue
+        if (pe.localName != "p" || !rx("BILAN").containsMatchIn(pe.text())) continue
         val d = pp.ownerDocument
         val sp = d.w("r")
         val st = d.w("t")
@@ -74,7 +74,7 @@ private fun mergePeriodLine(root: Element) {
         val ae = a as? Element
         if (ae != null) {
             val stl = ae.getAttribute("style")
-            val m = Regex("height:\\s*([\\d.]+)pt", IC).find(stl)
+            val m = rx("height:\\s*([\\d.]+)pt").find(stl)
             if (m != null && (m.groupValues[1].toDoubleOrNull() ?: 99.0) < 68) ae.setAttribute("style", stl.replace(m.value, "height:68pt"))
         }
     }
@@ -94,11 +94,11 @@ fun buildPartials(template: ByteArray, columns: List<Col>, cfg: DocCfg, parts: L
     fun isHdrRow(r: Element) = r.cells().joinToString("|") { clean(it.text()) } == hdr
     val mainIdx = kids.indexOfFirst { it.localName == "tbl" && it.rows().any { r -> isHdrRow(r) } }
     if (mainIdx < 0) throw DocxError("لم أجد جدول النموذج المطابق لأعمدة العملية. أعد إدراج النموذج.")
-    var endIdx = kids.indexOfFirst { n -> kids.indexOf(n) > mainIdx && Regex("Visa|Griffe|signature|توقيع", IC).containsMatchIn(n.text()) }
+    var endIdx = kids.indexOfFirst { n -> kids.indexOf(n) > mainIdx && rx("Visa|Griffe|signature|توقيع").containsMatchIn(n.text()) }
     if (endIdx < 0) endIdx = (if (sect != null) kids.size - 1 else kids.size) - 1
     val unit = kids.subList(0, endIdx + 1)
     val out = ArrayList<Node>()
-    val totalRe = Regex("^(total|totaux|المجموع)$", IC)
+    val totalRe = rx("^(total|totaux|المجموع)$")
 
     parts.forEachIndexed { pi, p ->
         val nodes: MutableList<Node> = unit.map { it.cloneNode(true) }.toMutableList()
@@ -114,29 +114,29 @@ fun buildPartials(template: ByteArray, columns: List<Col>, cfg: DocCfg, parts: L
         val dt = fmtDate(p.date.ifEmpty { p.to })
         val num = pad2(p.number) + "/" + p.year
         for (pp in ps) {
-            if (cfg.vet.isNotEmpty()) replaceInParagraph(pp, Regex("(Mandat[eé]\\s*:\\s*)(.*?)(\\s*AVN)", IC)) { it.groupValues[1] + cfg.vet + " " + it.groupValues[3].trim() }
-            if (cfg.avn.isNotEmpty()) replaceInParagraph(pp, Regex("(AVN\\s*:\\s*)(.*?)(?=\\s*le\\s*:|\\s*$)", IC)) { it.groupValues[1] + cfg.avn + " " }
+            if (cfg.vet.isNotEmpty()) replaceInParagraph(pp, rx("(Mandat[eé]\\s*:\\s*)(.*?)(\\s*AVN)")) { it.groupValues[1] + cfg.vet + " " + it.groupValues[3].trim() }
+            if (cfg.avn.isNotEmpty()) replaceInParagraph(pp, rx("(AVN\\s*:\\s*)(.*?)(?=\\s*le\\s*:|\\s*$)")) { it.groupValues[1] + cfg.avn + " " }
             profReplace(pp, cfg)
-            if (dt.isNotEmpty()) replaceInParagraph(pp, Regex("(le\\s*:\\s*)($DATE)", IC)) { it.groupValues[1] + dt }
+            if (dt.isNotEmpty()) replaceInParagraph(pp, rx("(le\\s*:\\s*)($DATE)")) { it.groupValues[1] + dt }
             if (from.isNotEmpty() && to.isNotEmpty() &&
-                replaceInParagraph(pp, Regex("(P[ÉE]RIODE\\s*DU\\s*:?\\s*)($DATE|[.…_]{2,})(\\s*au\\s*)($DATE|[.…_]{2,})", IC)) { it.groupValues[1] + from + it.groupValues[3] + to }
+                replaceInParagraph(pp, rx("(P[ÉE]RIODE\\s*DU\\s*:?\\s*)($DATE|[.…_]{2,})(\\s*au\\s*)($DATE|[.…_]{2,})")) { it.groupValues[1] + from + it.groupValues[3] + to }
             ) perDone = true
             if (!(from.isNotEmpty() && to.isNotEmpty())) {
-                replaceInParagraph(pp, Regex("(P[ÉE]RIODE\\s*DU\\s*:?\\s*)($DATE)(\\s*au\\s*)($DATE)", IC)) { it.groupValues[1] + "..../..../........" + it.groupValues[3] + "..../..../........" }
+                replaceInParagraph(pp, rx("(P[ÉE]RIODE\\s*DU\\s*:?\\s*)($DATE)(\\s*au\\s*)($DATE)")) { it.groupValues[1] + "..../..../........" + it.groupValues[3] + "..../..../........" }
             }
-            replaceInParagraph(pp, Regex("(PARTIEL\\s*N°\\s*:\\s*)(\\d+\\s*[/\\-.]\\s*\\d{2,4})", IC)) { it.groupValues[1] + num + " " }
+            replaceInParagraph(pp, rx("(PARTIEL\\s*N°\\s*:\\s*)(\\d+\\s*[/\\-.]\\s*\\d{2,4})")) { it.groupValues[1] + num + " " }
             if (cfg.municipality.isNotEmpty()) {
-                replaceInParagraph(pp, Regex("(Commune\\s+De\\s+L[’']\\s*[ée]leveur\\s*:\\s*)(.*?)(?=\\s*$)", IC)) { it.groupValues[1] + cfg.municipality }
-                replaceInParagraph(pp, Regex("(Commune\\s+de\\s*:\\s*)(.*?)(?=\\s*N°|\\s*$)", IC)) { it.groupValues[1] + cfg.municipality }
+                replaceInParagraph(pp, rx("(Commune\\s+De\\s+L[’']\\s*[ée]leveur\\s*:\\s*)(.*?)(?=\\s*$)")) { it.groupValues[1] + cfg.municipality }
+                replaceInParagraph(pp, rx("(Commune\\s+de\\s*:\\s*)(.*?)(?=\\s*N°|\\s*$)")) { it.groupValues[1] + cfg.municipality }
             }
-            if (cfg.docTitle.isNotEmpty()) replaceInParagraph(pp, Regex("(BILAN\\s+PARTIEL\\s+)(\\S.*)$", IC)) { it.groupValues[1] + cfg.docTitle }
+            if (cfg.docTitle.isNotEmpty()) replaceInParagraph(pp, rx("(BILAN\\s+PARTIEL\\s+)(\\S.*)$")) { it.groupValues[1] + cfg.docTitle }
         }
         val tbl = nodes.map { it as Element }.first { it.localName == "tbl" && it.rows().any { r -> isHdrRow(r) } }
 
         val pf = from.ifEmpty { to }
         val pt = to.ifEmpty { from }
         if (pf.isNotEmpty() && pt.isNotEmpty() && !perDone) {
-            val tp = ps.firstOrNull { Regex("BILAN\\s+PARTIEL", IC).containsMatchIn(it.text()) }
+            val tp = ps.firstOrNull { rx("BILAN\\s+PARTIEL").containsMatchIn(it.text()) }
             if (tp?.parentNode != null) {
                 val np = tp.cloneNode(true) as Element
                 np.deep("t").forEachIndexed { k, t ->
@@ -202,7 +202,7 @@ fun buildPartials(template: ByteArray, columns: List<Col>, cfg: DocCfg, parts: L
             val s = p.sums[col.i] ?: return@forEachIndexed
             starts.firstOrNull { it.start == ci }?.let { setCellText(it.tc, s.toString()) }
         }
-        val gi = rows.indexOfFirst { r -> rows.indexOf(r) > ti && r.cells().any { Regex("g[ée]n[ée]ral|العام", IC).containsMatchIn(clean(it.text())) } }
+        val gi = rows.indexOfFirst { r -> rows.indexOf(r) > ti && r.cells().any { rx("g[ée]n[ée]ral|العام").containsMatchIn(clean(it.text())) } }
         if (gi >= 0) {
             var grand = 0L
             val nums = ArrayList<Int>()

@@ -89,14 +89,14 @@ fun analyzeDocx(d: Docx): Analysis {
     }
     val all = clean(kids.joinToString(" ") { it.text() })
     val kind = when {
-        Regex("BILAN\\s+PARTIEL|الحصيلة\\s+الجزئية", RegexOption.IGNORE_CASE).containsMatchIn(all) -> "partial"
-        Regex("BILAN\\s+MENSUEL|الحصيلة\\s+الشهرية", RegexOption.IGNORE_CASE).containsMatchIn(all) -> "monthly"
-        Regex("BILAN\\s+FINAL|الحصيلة\\s+النهائية", RegexOption.IGNORE_CASE).containsMatchIn(all) -> "final"
-        Regex("CERTIFICAT|شهادة", RegexOption.IGNORE_CASE).containsMatchIn(all) -> "health"
+        rx("BILAN\\s+PARTIEL|الحصيلة\\s+الجزئية").containsMatchIn(all) -> "partial"
+        rx("BILAN\\s+MENSUEL|الحصيلة\\s+الشهرية").containsMatchIn(all) -> "monthly"
+        rx("BILAN\\s+FINAL|الحصيلة\\s+النهائية").containsMatchIn(all) -> "final"
+        rx("CERTIFICAT|شهادة").containsMatchIn(all) -> "health"
         best != null -> "nominal"
         else -> "other"
     }
-    val title = kids.map { clean(it.text()) }.firstOrNull { Regex("BILAN|الحصيلة", RegexOption.IGNORE_CASE).containsMatchIn(it) }?.take(140) ?: ""
+    val title = kids.map { clean(it.text()) }.firstOrNull { rx("BILAN|الحصيلة").containsMatchIn(it) }?.take(140) ?: ""
     val warnings = ArrayList<String>()
     val b = best
     if (b == null) {
@@ -106,7 +106,7 @@ fun analyzeDocx(d: Docx): Analysis {
     }
     val cols = b.labels.mapIndexed { i, l -> Col(i, l, b.fields[i]) }
     val after = b.rows.drop(b.ri + 1)
-    val totalRe = Regex("^(total|totaux|المجموع|المجموع الكلي)$", RegexOption.IGNORE_CASE)
+    val totalRe = rx("^(total|totaux|المجموع|المجموع الكلي)$")
     val ti = after.indexOfFirst { r -> r.cells().any { totalRe.matches(clean(it.text())) } }
     val capacity = if (ti >= 0) ti else after.size
     val hj = b.labels.joinToString("|")

@@ -94,7 +94,10 @@ fun Element.deep(local: String): List<Element> = getElementsByTagNameNS(W, local
 
 fun Element.text(): String = deep("t").joinToString("") { it.textContent ?: "" }
 
-fun clean(s: String?): String = (s ?: "").replace(Regex("\\s+"), " ").trim()
+/** تعبير نمطي يعامل المسافة الصلبة (nbsp) كمسافة عادية كما في جافاسكربت، مع تجاهل حالة الأحرف. */
+fun rx(p: String): Regex = Regex(p.replace("\\s", "[\\s\\u00a0]"), RegexOption.IGNORE_CASE)
+
+fun clean(s: String?): String = (s ?: "").replace(Regex("[\\s\\u00a0]+"), " ").trim()
 
 fun Element.rows(): List<Element> = kids().filter { it.localName == "tr" }
 fun Element.cells(): List<Element> = kids().filter { it.localName == "tc" }
