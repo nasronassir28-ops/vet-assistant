@@ -68,6 +68,9 @@ fun App() {
     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
     // زر الرجوع في الهاتف يعود إلى الصفحة الأولى
     BackHandler(enabled = screen != Screen.Home) { screen = Screen.Home }
+    val appCtx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { Updater.autoCheck(appCtx) }
+    UpdateDialogHost()
     Box(Modifier.fillMaxSize().background(Bg).statusBarsPadding()) {
         when (screen) {
             Screen.Home -> Home(onOpen = { screen = it })

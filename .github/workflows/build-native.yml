@@ -42,3 +42,15 @@ jobs:
         with:
           name: vet-assistant-native-apk
           path: vet-assistant-native.apk
+
+      - name: Publish APK to the public releases repo
+        env:
+          GH_TOKEN: ${{ secrets.APK_RELEASE_TOKEN }}
+          RUN: ${{ github.run_number }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "APK_RELEASE_TOKEN is not set; skipping release" >&2
+            exit 0
+          fi
+          gh release create "v$RUN" vet-assistant-native.apk --repo nasronassir28-ops/vet-assistant-apk \
+            --title "المساعد البيطري $RUN" --notes "$(git log -1 --pretty=%s)" --latest

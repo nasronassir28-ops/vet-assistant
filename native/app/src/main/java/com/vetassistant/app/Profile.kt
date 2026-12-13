@@ -10,6 +10,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
@@ -35,6 +38,14 @@ fun ProfileScreen(onBack: () -> Unit) {
             Note("تُكتب هذه البيانات مرة واحدة وتُملأ تلقائياً في كل وثيقة (الترويسة، الشهادات…).")
             FIELDS.forEach { (k, l) -> Fld(l, st[k] ?: "") { st[k] = it } }
             Btn("حفظ") { Ops.setProfile(st.toMap()); onBack() }
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            var upd by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+            Note("الإصدار ${Updater.currentName(ctx)}")
+            Btn(if (Updater.checking) "جارٍ الفحص…" else "فحص التحديثات", enabled = !Updater.checking, color = androidx.compose.ui.graphics.Color(0xFF38BDF8)) {
+                scope.launch { upd = if (Updater.manualCheck(ctx)) "يوجد تحديث جديد." else "أنت على آخر إصدار." }
+            }
+            if (upd.isNotEmpty()) Note(upd, Accent)
         }
     }
 }

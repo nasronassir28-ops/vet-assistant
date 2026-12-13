@@ -19,6 +19,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import com.vetassistant.app.core.westernDigits
 
 /** حقل نصي: الأرقام العربية تتحول إلى غربية (0-9) دائماً. */
@@ -56,4 +59,25 @@ fun ListRow(title: String, sub: String = "", onClick: () -> Unit) {
 @Composable
 fun Note(text: String, color: Color = Muted) {
     Text(text, color = color, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+}
+
+@Composable
+fun UpdateDialogHost() {
+    val info = Updater.available ?: return
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var err by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { if (Updater.progress == null) Updater.dismiss() },
+        title = { Text("تحديث جديد متاح") },
+        text = {
+            androidx.compose.foundation.layout.Column {
+                Text(info.name + (if (info.notes.isNotBlank()) "\n" + info.notes.take(200) else ""))
+                Updater.progress?.let { Text("جارٍ التنزيل… $it%") }
+                if (err.isNotEmpty()) Text(err, color = Color(0xFFF87171))
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(enabled = Updater.progress == null, onClick = { scope.launch { err = Updater.downloadAndInstall(ctx, info) ?: "" } }) { Text("تحديث الآن") } },
+        dismissButton = { androidx.compose.material3.TextButton(enabled = Updater.progress == null, onClick = { Updater.dismiss() }) { Text("لاحقاً") } },
+    )
 }
