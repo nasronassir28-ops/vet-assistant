@@ -72,7 +72,7 @@ fun App() {
             Screen.Home -> Home(onOpen = { screen = it })
             Screen.Sheep -> Soon("تلقيح الأغنام") { screen = Screen.Home }
             Screen.Cattle -> Soon("تلقيح الأبقار") { screen = Screen.Home }
-            Screen.Templates -> Soon("نماذج العمل") { screen = Screen.Home }
+            Screen.Templates -> TemplatesScreen { screen = Screen.Home }
             Screen.Breeders -> BreedersScreen { screen = Screen.Home }
             Screen.Backup -> BackupScreen { screen = Screen.Home }
         }

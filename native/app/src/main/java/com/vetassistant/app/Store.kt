@@ -118,7 +118,7 @@ object Store {
         }
     }
 
-    private fun safeName(id: String) = id.replace(Regex("[^A-Za-z0-9._-]"), "_")
+    fun safeName(id: String) = id.replace(Regex("[^A-Za-z0-9._-]"), "_")
 
     /** يكتب نسخة كاملة بصيغة التطبيق القديم نفسها (يمكن استيرادها في أي من النسختين). */
     fun exportBackup(ctx: Context, uri: Uri): Boolean = try {
