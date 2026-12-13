@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 
-private enum class Sec { None, Partials, Monthly, Final, Health }
+private enum class Sec { None, Partials, Monthly, Final, Health, Nominal }
 
 /** مسار فرع (أغنام/أبقار): اللقاح ← العملية ← القسم. زر الرجوع يصعد درجة درجة. */
 @Composable
@@ -64,6 +64,7 @@ fun BranchFlow(branch: String, title: String, onExit: () -> Unit) {
         sec == Sec.Monthly -> MonthlySection(camp, vac) { sec = Sec.None }
         sec == Sec.Final -> FinalSection(camp, vac) { sec = Sec.None }
         sec == Sec.Health -> HealthSection(camp, vac) { sec = Sec.None }
+        sec == Sec.Nominal -> NominalSection(camp, vac) { sec = Sec.None }
     }
 }
 
@@ -121,6 +122,7 @@ private fun CampaignHome(camp: JSONObject, vac: JSONObject, onBack: () -> Unit, 
             Btn("الحصيلة الشهرية") { onSec(Sec.Monthly) }
             Btn("الحصيلة النهائية") { onSec(Sec.Final) }
             Btn("الشهادات الصحية") { onSec(Sec.Health) }
+            Btn("القائمة الاسمية (Excel)") { onSec(Sec.Nominal) }
         }
     }
 }

@@ -131,7 +131,7 @@ object Ops {
         "father" to b.optString("father"), "fatherAr" to b.optString("fatherAr"), "fatherFr" to b.optString("fatherFr"),
         "area" to b.optString("area"), "areaAr" to b.optString("areaAr"), "areaFr" to b.optString("areaFr"),
         "municipality" to b.optString("municipality"), "municipalityAr" to b.optString("municipalityAr"), "municipalityFr" to b.optString("municipalityFr"),
-        "daira" to b.optString("daira"), "dairaAr" to b.optString("dairaAr"), "cin" to b.optString("cin"), "card" to b.optString("card"),
+        "daira" to b.optString("daira"), "dairaAr" to b.optString("dairaAr"), "cin" to b.optString("cin"), "card" to b.optString("card"), "cinDate" to b.optString("cinDate"),
     )
 
     // ---------- الحصائل الشهرية المحفوظة (مدخلات فقط؛ الحساب يُعاد دائماً من الجزئيات) ----------
@@ -155,6 +155,8 @@ object Ops {
         val i = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ctx.startActivity(Intent.createChooser(i, "حفظ أو إرسال").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
+
+    fun shareAs(ctx: Context, bytes: ByteArray, fileName: String) = share(ctx, bytes, fileName)
 
     fun open(ctx: Context, bytes: ByteArray, fileName: String) {
         val dir = File(ctx.cacheDir, "out").also { it.mkdirs() }

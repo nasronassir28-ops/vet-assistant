@@ -164,3 +164,33 @@ fun HealthSection(camp: JSONObject, vac: JSONObject, onBack: () -> Unit) {
         }
     }
 }
+
+@Composable
+fun NominalSection(camp: JSONObject, vac: JSONObject, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val rev = Store.rev
+    val ch = remember(rev) { Reports.chain(camp) }
+    val tpl = remember { Ops.templateBytes(Ops.templateOf(vac.optString("id"), "nominal")) }
+    var date by remember { mutableStateOf(today()) }
+    var msg by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize()) {
+        TopBar("القائمة الاسمية", onBack)
+        if (ch == null) { Note("لا يوجد نموذج «حصيلة جزئية» لهذا اللقاح."); return@Column }
+        if (tpl == null) { Note("لا يوجد نموذج «قائمة اسمية» (Excel) لهذا اللقاح. أضفه من «نماذج العمل»."); return@Column }
+        val groups = remember(rev) { Reports.healthGroups(ch) }
+        val an = remember { try { analyzeXlsx(tpl) } catch (e: Exception) { null } }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (an == null) { Note("تعذر قراءة ملف Excel.", Warn); return@Column }
+            an.warnings.forEach { Note("⚠ $it", Warn) }
+            Note("${groups.size} مربٍّ — سطر لكل مربٍّ على نموذجك مع المجاميع.")
+            Fld("التاريخ", date) { date = it }
+            if (msg.isNotEmpty()) Note(msg, Accent)
+            Btn("تصدير القائمة الاسمية", enabled = groups.isNotEmpty() && an.columns.isNotEmpty()) {
+                try {
+                    val bytes = buildNominal(tpl, an, groups, NominalCtx(camp.optString("name"), date, ch.cols, Ops.hcCfg()))
+                    Ops.shareAs(ctx, bytes, camp.optString("name") + " - القائمة الاسمية.xlsx")
+                } catch (e: Exception) { msg = "تعذر التصدير: ${e.message}" }
+            }
+        }
+    }
+}
