@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Vaccines
 import androidx.compose.material3.Icon
@@ -60,7 +61,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-enum class Screen { Home, Sheep, Cattle, Breeders, Templates, Backup }
+enum class Screen { Home, Sheep, Cattle, Breeders, Templates, Backup, Profile }
 
 @Composable
 fun App() {
@@ -70,11 +71,12 @@ fun App() {
     Box(Modifier.fillMaxSize().background(Bg).statusBarsPadding()) {
         when (screen) {
             Screen.Home -> Home(onOpen = { screen = it })
-            Screen.Sheep -> Soon("تلقيح الأغنام") { screen = Screen.Home }
-            Screen.Cattle -> Soon("تلقيح الأبقار") { screen = Screen.Home }
+            Screen.Sheep -> BranchFlow("sheep", "تلقيح الأغنام") { screen = Screen.Home }
+            Screen.Cattle -> BranchFlow("cattle", "تلقيح الأبقار") { screen = Screen.Home }
             Screen.Templates -> TemplatesScreen { screen = Screen.Home }
             Screen.Breeders -> BreedersScreen { screen = Screen.Home }
             Screen.Backup -> BackupScreen { screen = Screen.Home }
+            Screen.Profile -> ProfileScreen { screen = Screen.Home }
         }
     }
 }
@@ -116,6 +118,7 @@ fun Home(onOpen: (Screen) -> Unit) {
                 Tile("قاعدة البيانات", Icons.Filled.Groups, listOf(Accent2, Color(0xFF8B5CF6)), Modifier.weight(1f).fillMaxWidth(), "${Store.count("breeders")} مربٍّ") { onOpen(Screen.Breeders) }
                 Tile("نماذج العمل", Icons.Filled.Description, listOf(Color(0xFF14B8A6), Color(0xFF22C55E)), Modifier.weight(1f).fillMaxWidth()) { onOpen(Screen.Templates) }
                 Tile("النسخ الاحتياطي", Icons.Filled.Backup, listOf(Color(0xFF64748B), Color(0xFF334155)), Modifier.weight(1f).fillMaxWidth()) { onOpen(Screen.Backup) }
+                Tile("بياناتي", Icons.Filled.Person, listOf(Color(0xFFF59E0B), Color(0xFFEF4444)), Modifier.weight(1f).fillMaxWidth(), if (Ops.profileReady()) null else "أكملها أولاً") { onOpen(Screen.Profile) }
             }
             // مساحة إعلان محجوزة غير مزعجة
             Box(
