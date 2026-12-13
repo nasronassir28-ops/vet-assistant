@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Vaccines
 import androidx.compose.material3.Icon
@@ -61,7 +62,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-enum class Screen { Home, Sheep, Cattle, Breeders, Templates, Backup, Profile }
+enum class Screen { Home, Sheep, Cattle, Breeders, Templates, Backup, Profile, Search }
 
 @Composable
 fun App() {
@@ -80,6 +81,7 @@ fun App() {
             Screen.Breeders -> BreedersScreen { screen = Screen.Home }
             Screen.Backup -> BackupScreen { screen = Screen.Home }
             Screen.Profile -> ProfileScreen { screen = Screen.Home }
+            Screen.Search -> SearchScreen { screen = Screen.Home }
         }
     }
 }
@@ -108,7 +110,8 @@ fun Home(onOpen: (Screen) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Pets, null, tint = Accent)
             Spacer(Modifier.padding(4.dp))
-            Text("المساعد البيطري", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("المساعد البيطري", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
+            IconButton(onClick = { onOpen(Screen.Search) }) { Icon(Icons.Filled.Search, null, tint = Color.White) }
         }
         // الصف العلوي: تلقيح الأغنام وتلقيح الأبقار
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
