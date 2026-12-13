@@ -75,7 +75,7 @@ fun BreedersScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             )
             LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(shown, key = { it.s("id").ifEmpty { it.hashCode().toString() } }) { b ->
+                items(shown) { b ->
                     Column(
                         Modifier.fillMaxWidth().background(Card, RoundedCornerShape(14.dp)).clickable { editing = b }.padding(12.dp),
                     ) {
