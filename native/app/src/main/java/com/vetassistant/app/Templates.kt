@@ -73,7 +73,7 @@ private fun detectKind(bytes: ByteArray, ext: String): String {
 }
 
 /** يضيف نموذجاً إلى المكتبة: البايتات الأصلية كما هي، والتحليل للعرض فقط. */
-fun addTemplate(name: String, ext: String, bytes: ByteArray): JSONObject {
+fun addTemplate(name: String, ext: String, bytes: ByteArray, vaccine: String = "", branch: String = ""): JSONObject {
     val id = UUID.randomUUID().toString().replace("-", "").take(16)
     templateFile(id).writeBytes(bytes)
     val rec = JSONObject()
@@ -82,6 +82,8 @@ fun addTemplate(name: String, ext: String, bytes: ByteArray): JSONObject {
         .put("kind", detectKind(bytes, ext))
         .put("format", ext)
         .put("size", bytes.size)
+        .put("vaccine", vaccine)
+        .put("branch", branch)
         .put("fileName", name)
         .put("addedAt", java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()))
     Store.arr("templates").put(rec)
@@ -90,12 +92,12 @@ fun addTemplate(name: String, ext: String, bytes: ByteArray): JSONObject {
 }
 
 @Composable
-fun TemplatesScreen(onBack: () -> Unit) {
+fun TemplatesInner(vac: JSONObject, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val rev = Store.rev
     val list = remember(rev) {
         val a = Store.arr("templates")
-        (0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { !it.optBoolean("temp", false) }
+        (0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { !it.optBoolean("temp", false) && it.optString("vaccine") == vac.optString("id") }
     }
     var msg by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<JSONObject?>(null) }
@@ -112,7 +114,7 @@ fun TemplatesScreen(onBack: () -> Unit) {
             val ext = name.substringAfterLast('.', "").lowercase()
             if (ext != "docx" && ext != "xlsx") { msg = "الصيغ المدعومة: Word (docx) وExcel (xlsx)."; return@rememberLauncherForActivityResult }
             val bytes = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
-            val rec = addTemplate(name, ext, bytes)
+            val rec = addTemplate(name, ext, bytes, vac.optString("id"), vac.optString("branch"))
             msg = "أُضيف «${rec.optString("name")}» كـ ${kindLabel(rec.optString("kind"))} — يمكنك تغيير النوع بالضغط عليه."
         } catch (e: Exception) {
             msg = "تعذر قراءة الملف: ${e.message}"
@@ -121,7 +123,7 @@ fun TemplatesScreen(onBack: () -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TopBar("نماذج العمل", onBack)
+            TopBar(vac.optString("name"), onBack)
             Text(
                 "ملفاتك تُحفظ كما هي دون أي تغيير، وكل ما يخرجه التطبيق نسخة منها.",
                 color = Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -129,7 +131,7 @@ fun TemplatesScreen(onBack: () -> Unit) {
             if (msg.isNotEmpty()) Text(msg, color = Accent, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             if (list.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("لا توجد نماذج بعد.\nاضغط + لإضافة نموذجك الأول.", color = Muted, fontSize = 16.sp)
+                    Text("لا توجد نماذج لهذا اللقاح بعد.\nاضغط + وأضف نماذجه: الجزئية، الشهرية، الشهادة…", color = Muted, fontSize = 16.sp)
                 }
             } else {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 8.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -186,6 +188,106 @@ fun TemplatesScreen(onBack: () -> Unit) {
                     val a = Store.arr("templates")
                     for (i in a.length() - 1 downTo 0) if (a.optJSONObject(i)?.optString("id") == t.optString("id")) a.remove(i)
                     templateFile(t.optString("id")).delete()
+                    Store.save(); deleting = null
+                }) { Text("حذف") }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("إلغاء") } },
+        )
+    }
+}
+
+
+/** لقاحات المستخدم: كل لقاح تابع لفرع (أغنام/أبقار) وله نماذجه. لا لقاحات مدمجة. */
+fun vaccines(): List<JSONObject> {
+    val a = Store.obj("profile").optJSONArray("vaccines") ?: return emptyList()
+    return (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+}
+
+val BRANCHES = listOf("sheep" to "🐑 تلقيح الأغنام", "cattle" to "🐄 تلقيح الأبقار")
+
+fun addVaccine(name: String, branch: String) {
+    val p = Store.obj("profile")
+    val a = p.optJSONArray("vaccines") ?: org.json.JSONArray().also { p.put("vaccines", it) }
+    a.put(
+        JSONObject().put("id", "v_" + UUID.randomUUID().toString().replace("-", "").take(10))
+            .put("name", name).put("title", "نماذج لقاح $name").put("branch", branch)
+            .put("em", if (branch == "cattle") "🐄" else "🐑").put("custom", true),
+    )
+    Store.save()
+}
+
+@Composable
+fun TemplatesScreen(onBack: () -> Unit) {
+    val rev = Store.rev
+    var open by remember { mutableStateOf<String?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<JSONObject?>(null) }
+    val vacs = remember(rev) { vaccines() }
+    val cur = open?.let { id -> vacs.firstOrNull { it.optString("id") == id } }
+    androidx.activity.compose.BackHandler(enabled = cur != null) { open = null }
+    if (cur != null) { TemplatesInner(cur) { open = null }; return }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            TopBar("نماذج العمل", onBack)
+            Text("لكل لقاح نماذجه الخاصة. أضف لقاحاً ثم أضف إليه نماذجه. تُحفظ ملفاتك كما هي دون تغيير.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            if (vacs.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("لا توجد لقاحات بعد.\nاضغط + لإضافة أول لقاح.", color = Muted, fontSize = 16.sp) }
+            } else {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 8.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BRANCHES.forEach { (bid, bname) ->
+                        val inBr = vacs.filter { (it.optString("branch").ifEmpty { "sheep" }) == bid }
+                        if (inBr.isNotEmpty()) {
+                            item { Text(bname, color = Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp)) }
+                            items(inBr) { v ->
+                                val n = Store.arr("templates").let { a -> (0 until a.length()).count { a.optJSONObject(it)?.optString("vaccine") == v.optString("id") } }
+                                Row(Modifier.fillMaxWidth().background(Card, RoundedCornerShape(14.dp)).clickable { open = v.optString("id") }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(v.optString("name"), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                        Text("$n نموذج", color = Muted, fontSize = 12.sp)
+                                    }
+                                    IconButton(onClick = { deleting = v }) { Icon(Icons.Filled.Delete, null, tint = Color(0xFFF87171)) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        FloatingActionButton(onClick = { adding = true }, modifier = Modifier.align(Alignment.BottomStart).padding(20.dp), containerColor = Accent) { Icon(Icons.Filled.Add, null, tint = Color.Black) }
+    }
+
+    if (adding) {
+        var name by remember { mutableStateOf("") }
+        var br by remember { mutableStateOf("sheep") }
+        AlertDialog(
+            onDismissRequest = { adding = false },
+            title = { Text("لقاح جديد") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(name, { name = it }, label = { Text("اسم اللقاح (مثال: الجدري)") }, singleLine = true)
+                    BRANCHES.forEach { (k, l) ->
+                        Row(Modifier.fillMaxWidth().clickable { br = k }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (br == k) "◉" else "○", color = Accent, fontSize = 18.sp)
+                            Text("  $l", fontSize = 15.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { addVaccine(name.trim(), br); adding = false }) { Text("إضافة") } },
+            dismissButton = { TextButton(onClick = { adding = false }) { Text("إلغاء") } },
+        )
+    }
+    deleting?.let { v ->
+        val used = Store.arr("templates").let { a -> (0 until a.length()).any { a.optJSONObject(it)?.optString("vaccine") == v.optString("id") } }
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("حذف اللقاح؟") },
+            text = { Text(if (used) "«${v.optString("name")}» يحتوي نماذج. احذفها أولاً ثم احذف اللقاح." else "سيُحذف «${v.optString("name")}» من القائمة.") },
+            confirmButton = {
+                TextButton(enabled = !used, onClick = {
+                    val a = Store.obj("profile").optJSONArray("vaccines")
+                    if (a != null) for (i in a.length() - 1 downTo 0) if (a.optJSONObject(i)?.optString("id") == v.optString("id")) a.remove(i)
                     Store.save(); deleting = null
                 }) { Text("حذف") }
             },
