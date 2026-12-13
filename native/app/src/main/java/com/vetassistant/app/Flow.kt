@@ -71,7 +71,7 @@ fun BranchFlow(branch: String, title: String, onExit: () -> Unit) {
 @Composable
 private fun CampaignsScreen(vac: JSONObject, onBack: () -> Unit, onOpen: (JSONObject) -> Unit) {
     val rev = Store.rev
-    val list = remember(rev) { Ops.campaigns(vac.optString("id")) }
+    val list = remember(rev) { Ops.campaigns(vac.optString("id")).sortedBy { it.optBoolean("archived", false) } }
     var adding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<JSONObject?>(null) }
     Box(Modifier.fillMaxSize()) {
@@ -81,9 +81,11 @@ private fun CampaignsScreen(vac: JSONObject, onBack: () -> Unit, onOpen: (JSONOb
             else LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 8.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(list) { c ->
                     val n = Ops.partials(c.optString("id")).size
+                    val arch = c.optBoolean("archived", false)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { ListRow(c.optString("name"), "$n جزئية") { onOpen(c) } }
-                        TextButton(onClick = { deleting = c }) { Text("حذف", color = androidx.compose.ui.graphics.Color(0xFFF87171)) }
+                        Box(Modifier.weight(1f)) { ListRow(c.optString("name") + (if (arch) "  (أرشيف)" else ""), "$n جزئية") { onOpen(c) } }
+                        TextButton(onClick = { c.put("archived", !arch); Store.save() }) { Text(if (arch) "استرجاع" else "أرشفة", fontSize = 12.sp) }
+                        TextButton(onClick = { deleting = c }) { Text("حذف", color = androidx.compose.ui.graphics.Color(0xFFF87171), fontSize = 12.sp) }
                     }
                 }
             }
