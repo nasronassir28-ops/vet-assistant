@@ -68,7 +68,7 @@ private val FIELDS = listOf(
     "daira", "dairaAr", "card", "cin", "cinDate", "phone", "notes", "doubt",
 )
 
-private fun toBrd(o: JSONObject): Brd {
+fun toBrd(o: JSONObject): Brd {
     val m: Brd = LinkedHashMap()
     val it = o.keys()
     while (it.hasNext()) {
@@ -81,7 +81,7 @@ private fun toBrd(o: JSONObject): Brd {
     return m
 }
 
-private fun writeBack(o: JSONObject, m: Brd) {
+fun writeBack(o: JSONObject, m: Brd) {
     for ((k, v) in m) if (!k.startsWith("review:")) o.put(k, v)
     for (k in FIELDS) if (!m.containsKey(k)) o.remove(k)
     val r = JSONObject()
@@ -109,7 +109,6 @@ fun saveDict(d: Dict) {
     j.put("places", JSONObject().also { o -> d.places.forEach { (k, v) -> o.put(k, JSONArray().put(v.first).put(v.second)) } })
 }
 
-private fun today() = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
 
 private fun displayName(o: JSONObject) = o.optString("nameAr").ifBlank { o.optString("nameFr") }.ifBlank { o.optString("name") }
 
@@ -380,4 +379,24 @@ private fun Cell(k: String, value: String, red: Boolean, w: Int, onCommit: (Stri
             modifier = Modifier.fillMaxWidth().onFocusChanged { s -> if (focused && !s.isFocused) onCommit(t.trim()); focused = s.isFocused },
         )
     }
+}
+
+/** مربّون مستخرجون من الملفات المحفوظة (docx/xlsx/csv) لاستعمالهم في ملء الجزئيات. */
+fun loadLibraryCandidates(): List<Brd> {
+    val out = ArrayList<Brd>()
+    for (f in Store.arr("files").objs().filter { it.optString("lib") == "1" && it.optString("format") in listOf("docx", "xlsx", "csv") }) {
+        try {
+            val file = libraryFile(f.optString("id")); if (!file.exists()) continue
+            val (c, _) = Reg.candidates(Reg.readTables(file.readBytes(), f.optString("format")))
+            c.forEach { x ->
+                val m: Brd = LinkedHashMap()
+                x.m.forEach { (k, v) -> if (v.isNotEmpty()) m[k] = v }
+                m["father"] = x.m["fatherFr"].orEmpty().ifEmpty { x.m["fatherAr"].orEmpty() }
+                m["municipalityFr"] = x.m["municipality"].orEmpty(); m["areaFr"] = x.m["area"].orEmpty()
+                m["id"] = "x"
+                out.add(m)
+            }
+        } catch (e: Exception) { }
+    }
+    return out
 }
