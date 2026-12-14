@@ -42,6 +42,8 @@ object Ops {
     fun newCampaign(vac: JSONObject, name: String): JSONObject {
         val c = JSONObject().put("id", newId()).put("name", name).put("vaccine", vac.optString("id")).put("branch", vac.optString("branch"))
             .put("created", today() + nowStamp()).put("archived", false)
+        // العملية السابقة في الفرع نفسه تنتقل إلى «الملفات السابقة» في الأرشيف
+        Store.arr("campaigns").objs().filter { it.optString("branch") == vac.optString("branch") && !it.optBoolean("archived", false) }.forEach { it.put("archived", true) }
         Store.arr("campaigns").put(c); Store.save(); return c
     }
 
@@ -163,7 +165,7 @@ object Ops {
         val f = File(dir, fileName.replace(Regex("[^\\p{L}\\p{N} ._-]"), "_"))
         f.writeBytes(bytes)
         val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
-        val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.openxmlformats-officedocument.wordprocessingml.document").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, if (f.name.endsWith(".xlsx")) "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" else "application/vnd.openxmlformats-officedocument.wordprocessingml.document").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         try { ctx.startActivity(i) } catch (e: Exception) { share(ctx, bytes, fileName) }
     }
 }
