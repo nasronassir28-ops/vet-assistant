@@ -63,8 +63,11 @@ fun MonthlySection(camp: JSONObject, vac: JSONObject, onBack: () -> Unit) {
             var received by remember(mk, rev) { mutableStateOf(rec?.optString("received") ?: "") }
             var lost by remember(mk, rev) { mutableStateOf(rec?.optString("lost") ?: "") }
             var opening by remember(mk, rev) { mutableStateOf(rec?.optString("opening") ?: "") }
-            Fld(if (ch.vc > 1) "الجرعات المستلمة (لكل لقاح)" else "الجرعات المستلمة", received, number = true) { received = it }
+            if (mk == keys.first()) Note("الجرعات المستلمة الابتدائية للعملية: " + (camp.optString("initialDoses").ifBlank { "لم تُدرج" } ) + " (تُحسب تلقائياً في هذا الشهر).", Accent)
+            Fld("جرعات إضافية مستلمة هذا الشهر (اختياري — تُضاف إلى المستلم)", received, number = true) { received = it }
             Fld("الجرعات الضائعة (إلزامي)", lost, number = true) { lost = it }
+            if (lost.isBlank()) Note("⚠ الجرعات الضائعة إلزامية — أدخلها (0 إن لم يضع شيء).", Warn)
+            if (c.received == 0L && received.isBlank()) Note("⚠ لم تُدرج أي جرعات مستلمة لهذا الشهر — هل نسيتها؟", Warn)
             Fld("المخزون الافتتاحي" + (if (c.opening != null && opening.isBlank()) " (تلقائي: ${c.opening})" else ""), opening, number = true) { opening = it }
             Btn("حفظ وإعادة الحساب") { Ops.saveMonthRec(camp.optString("id"), mk, lost, opening, received); msg = "تم الحفظ." }
             if (msg.isNotEmpty()) Note(msg, Accent)

@@ -116,13 +116,24 @@ private fun ArchiveFile(camp: JSONObject, vac: JSONObject, onBack: () -> Unit, o
             // --- الشهرية ---
             if (months.isNotEmpty()) Text("الحصيلة الشهرية", color = Accent, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
             months.forEach { mk ->
-                FileRow("شهرية " + monthLabelAr(mk), "", { onSec(ASec.Monthly) }, { Reports.buildMonth(ch, mk)?.bytes }, "$name - شهرية ${monthLabelAr(mk)}.docx") { msg = it }
+                val rec = Ops.monthRec(camp.optString("id"), mk)
+                val noLost = rec?.optString("lost").isNullOrBlank()
+                val noRecv = (ch.calcs[mk]?.received ?: 0L) == 0L
+                val warn = listOfNotNull(if (noLost) "⚠ أدخل الجرعات الضائعة (إلزامي)" else null, if (noRecv) "⚠ لم تُدرج الجرعات المستلمة" else null).joinToString(" • ")
+                FileRow("شهرية " + monthLabelAr(mk), warn, { onSec(ASec.Monthly) }, {
+                    if (noLost) throw Exception("أدخل الجرعات الضائعة أولاً (إلزامي) من «تعديل»")
+                    Reports.buildMonth(ch, mk)?.bytes
+                }, "$name - شهرية ${monthLabelAr(mk)}.docx") { msg = it }
             }
 
             // --- النهائية ---
             if (months.isNotEmpty()) {
                 Text("الحصيلة النهائية", color = Accent, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
-                FileRow("الحصيلة النهائية", "تُجمع من ${months.size} شهر", { onSec(ASec.Final) }, { Reports.buildFinal(ch)?.bytes }, "$name - نهائية.docx") { msg = it }
+                FileRow("الحصيلة النهائية", "تُجمع من ${months.size} شهر", { onSec(ASec.Final) }, {
+                    val miss = months.filter { Ops.monthRec(camp.optString("id"), it)?.optString("lost").isNullOrBlank() }
+                    if (miss.isNotEmpty()) throw Exception("أدخل الجرعات الضائعة لشهر " + miss.joinToString("، ") { monthLabelAr(it) })
+                    Reports.buildFinal(ch)?.bytes
+                }, "$name - نهائية.docx") { msg = it }
 
                 // --- الشهادات الصحية: ملف واحد لكل المربين، بتاريخ نهاية آخر شهر ---
                 Text("الشهادات الصحية", color = Accent, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))

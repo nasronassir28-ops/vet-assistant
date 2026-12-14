@@ -94,10 +94,17 @@ private fun CampaignsScreen(vac: JSONObject, onBack: () -> Unit, onOpen: (JSONOb
     }
     if (adding) {
         var name by remember { mutableStateOf("") }
+        var initial by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { adding = false }, title = { Text("عملية جديدة") },
-            text = { Fld("اسم العملية (مثال: حملة 2026)", name) { name = it } },
-            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { val c = Ops.newCampaign(vac, name.trim()); adding = false; onOpen(c) }) { Text("بدء") } },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Fld("اسم العملية (مثال: حملة 2026)", name) { name = it }
+                    Fld("كمية اللقاح المستلمة الابتدائية (الجرعات)", initial, number = true) { initial = it }
+                    Text("يمكنك تركها فارغة وإدراجها لاحقاً، لكن سنذكّرك بها.", color = Muted, fontSize = 12.sp)
+                }
+            },
+            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { val c = Ops.newCampaign(vac, name.trim(), initial.trim()); adding = false; onOpen(c) }) { Text("بدء") } },
             dismissButton = { TextButton(onClick = { adding = false }) { Text("إلغاء") } },
         )
     }
@@ -118,6 +125,9 @@ private fun CampaignHome(camp: JSONObject, vac: JSONObject, onBack: () -> Unit, 
     Column(Modifier.fillMaxSize()) {
         TopBar(camp.optString("name"), onBack)
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            var initial by remember(camp) { mutableStateOf(camp.optString("initialDoses")) }
+            Fld("كمية اللقاح المستلمة الابتدائية (الجرعات)", initial, number = true) { initial = it; camp.put("initialDoses", it.trim()); Store.save() }
+            if (initial.isBlank()) Note("⚠ لم تُدرج كمية اللقاح المستلمة الابتدائية.", androidx.compose.ui.graphics.Color(0xFFFBBF24))
             if (!Ops.profileReady()) Note("⚠ أكمل «بياناتي» من الصفحة الرئيسية ليُملأ اسمك وبلديتك في الوثائق.", androidx.compose.ui.graphics.Color(0xFFFBBF24))
             if (missing.isNotEmpty()) Note("⚠ ينقص نموذج: " + missing.joinToString("، ") { it.second } + " — أضفه من «نماذج العمل».", androidx.compose.ui.graphics.Color(0xFFFBBF24))
             Btn("الحصيلة الجزئية (إدخال المربين)") { onSec(Sec.Partials) }

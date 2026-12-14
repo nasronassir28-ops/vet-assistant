@@ -25,10 +25,15 @@ object Reports {
         val months = groupByMonth(cols, parts)
         val calcs = LinkedHashMap<String, MonthCalc>()
         var prev: Long? = null
-        for (mk in months.keys.sorted()) {
+        val initial = camp.optString("initialDoses").trim().toLongOrNull() ?: 0L
+        val sortedKeys = months.keys.sorted()
+        for (mk in sortedKeys) {
             val rec = Ops.monthRec(camp.optString("id"), mk)
+            // المستلم الفعلي = الجرعات الأولية (في أول شهر فقط) + ما أُضيف لاحقاً في هذا الشهر
+            val extraS = rec?.optString("received")?.trim().orEmpty()
+            val effReceived = if (extraS.isEmpty() && (mk != sortedKeys.first() || initial == 0L)) "" else ((extraS.toLongOrNull() ?: 0L) + (if (mk == sortedKeys.first()) initial else 0L)).toString()
             val c = computeMonth(
-                cols, months, mk, rec?.optString("lost") ?: "", rec?.optString("opening") ?: "", rec?.optString("received") ?: "",
+                cols, months, mk, rec?.optString("lost") ?: "", rec?.optString("opening") ?: "", effReceived,
                 vc, prev, false,
             )
             calcs[mk] = c; prev = c.remaining

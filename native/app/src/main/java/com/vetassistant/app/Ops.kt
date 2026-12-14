@@ -39,9 +39,9 @@ object Ops {
     fun campaigns(vac: String): List<JSONObject> =
         Store.arr("campaigns").objs().filter { it.optString("vaccine") == vac }.sortedByDescending { it.optString("created") }
 
-    fun newCampaign(vac: JSONObject, name: String): JSONObject {
+    fun newCampaign(vac: JSONObject, name: String, initial: String = ""): JSONObject {
         val c = JSONObject().put("id", newId()).put("name", name).put("vaccine", vac.optString("id")).put("branch", vac.optString("branch"))
-            .put("created", today() + nowStamp()).put("archived", false)
+            .put("created", today() + nowStamp()).put("archived", false).put("initialDoses", initial)
         // العملية السابقة في الفرع نفسه تنتقل إلى «الملفات السابقة» في الأرشيف
         Store.arr("campaigns").objs().filter { it.optString("branch") == vac.optString("branch") && !it.optBoolean("archived", false) }.forEach { it.put("archived", true) }
         Store.arr("campaigns").put(c); Store.save(); return c
