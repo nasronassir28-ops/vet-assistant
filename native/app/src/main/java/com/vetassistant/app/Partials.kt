@@ -248,13 +248,12 @@ fun PartialsSection(camp: JSONObject, onBack: () -> Unit) {
                 Ops.rowsOf(p).forEach { b.rows.add(RowState(it.breederId, it.values)) }
                 l.add(b)
             }
-            l.add(newBlock(l.lastOrNull(), l))
+            if (l.isEmpty()) l.add(newBlock(null, l)) else l.last().let { lb -> while (lb.rows.size < cap) lb.rows.add(env.blank()) }
         }
     }
     var msg by remember { mutableStateOf("") }
     var monthFor by remember { mutableStateOf<Block?>(null) }
     var delBlock by remember { mutableStateOf<Block?>(null) }
-    var warnExport by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     fun compact(b: Block) { b.rows.removeAll { !env.active(it) } }
     fun advance() {
@@ -267,40 +266,17 @@ fun PartialsSection(camp: JSONObject, onBack: () -> Unit) {
         env.persist(b)
         if (b === blocks.last() && b.rows.isNotEmpty() && b.rows.all { env.named(it) }) advance()
     }
-    fun exportOne(b: Block) {
-        env.persist(b)
-        val rec = b.rec ?: run { msg = "الجدول فارغ."; return }
-        try {
-            val pd = Ops.toPartData(rec)
-            val bytes = buildPartials(tpl, env.cols, cfg, Ops.partInputs(env.cols, listOf(pd)))
-            Ops.share(ctx, bytes, camp.optString("name") + " - جزئية ${pd.number}.docx")
-        } catch (e: Exception) { msg = "تعذر التصدير: ${e.message}" }
-    }
-    fun exportAll() {
-        val saved = Ops.partials(campId)
-        if (saved.isEmpty()) { msg = "لا توجد جزئيات للتصدير."; return }
-        try {
-            val bytes = buildPartials(tpl, env.cols, cfg, Ops.partInputs(env.cols, saved.map { Ops.toPartData(it) }))
-            Ops.share(ctx, bytes, camp.optString("name") + " - الجزئيات.docx")
-        } catch (e: Exception) { msg = "تعذر التصدير: ${e.message}" }
-    }
-
     Column(Modifier.fillMaxSize()) {
         TopBar("الجزئيات", onBack)
         if (msg.isNotEmpty()) Note(msg, Color(0xFFFBBF24))
         LazyColumn(Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp, 4.dp, 12.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             itemsIndexed(blocks, key = { _, b -> System.identityHashCode(b) }) { _, b ->
                 val offset = blocks.takeWhile { it !== b }.sumOf { x -> x.rows.count { env.active(it) } }
-                BlockView(env, b, offset, onCommit = { onCommit(b) }, onMonth = { monthFor = b }, onDelete = { delBlock = b },
-                    onExport = {
-                        val iss = findIssues(env.cols, b.rows)
-                        if (iss.msgs.isNotEmpty()) warnExport = { exportOne(b) } else exportOne(b)
-                    })
+                BlockView(env, b, offset, onCommit = { onCommit(b) }, onMonth = { monthFor = b }, onDelete = { delBlock = b })
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Btn("＋ جزئية جديدة (جدول إدراج جديد)", color = Color(0xFF334155)) { msg = ""; advance() }
-                    Btn("تصدير كل الجزئيات في ملف واحد", color = Color(0xFF38BDF8)) { exportAll() }
                 }
             }
         }
@@ -342,21 +318,14 @@ fun PartialsSection(camp: JSONObject, onBack: () -> Unit) {
             dismissButton = { TextButton(onClick = { delBlock = null }) { Text("إلغاء") } },
         )
     }
-    warnExport?.let { go ->
-        AlertDialog(
-            onDismissRequest = { warnExport = null }, title = { Text("⚠ توجد تنبيهات في هذه الجزئية") },
-            confirmButton = { TextButton(onClick = { warnExport = null; go() }) { Text("تصدير رغم ذلك", color = Color(0xFFF87171)) } },
-            dismissButton = { TextButton(onClick = { warnExport = null }) { Text("أصلحها أولاً") } },
-        )
-    }
 }
 
 @Composable
-private fun BlockView(env: Env, b: Block, offset: Int, onCommit: () -> Unit, onMonth: () -> Unit, onDelete: () -> Unit, onExport: () -> Unit) {
+private fun BlockView(env: Env, b: Block, offset: Int, onCommit: () -> Unit, onMonth: () -> Unit, onDelete: () -> Unit) {
     val cols = env.cols
     val issues = findIssues(cols, b.rows)
     LaunchedEffect(b.from, b.to, b.date) { delay(700); env.persist(b) }
-    val totalW = cols.sumOf { colWidth(it) } + 44
+    val totalW = cols.sumOf { colWidth(it) }
     Column(Modifier.fillMaxWidth().background(Card, RoundedCornerShape(14.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("الجزئية ${"%02d".format(b.number)}/${b.to.ifEmpty { b.date }.take(4)}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
@@ -389,12 +358,10 @@ private fun BlockView(env: Env, b: Block, offset: Int, onCommit: () -> Unit, onM
         Box(Modifier.horizontalScroll(rememberScrollState())) {
             Column(Modifier.width(totalW.dp)) {
                 Row(Modifier.background(Color(0xFF1E293B))) {
-                    Box(Modifier.width(44.dp))
                     cols.forEach { c -> Box(Modifier.width(colWidth(c).dp).padding(4.dp), contentAlignment = Alignment.Center) { Text(c.label.replace("\n", " "), color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) } }
                 }
                 b.rows.forEachIndexed { idx, r ->
                     Row(Modifier.border(BorderStroke(0.5.dp, Color(0xFF334155))), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { b.rows.remove(r); onCommit() }, modifier = Modifier.width(44.dp)) { Icon(Icons.Filled.Delete, null, tint = Color(0xFFF87171)) }
                         cols.forEach { c ->
                             if (c.field == "number") {
                                 Box(Modifier.width(colWidth(c).dp), contentAlignment = Alignment.Center) { Text("${offset + idx + 1}", color = Muted, fontSize = 13.sp) }
@@ -424,7 +391,6 @@ private fun BlockView(env: Env, b: Block, offset: Int, onCommit: () -> Unit, onM
                 }
                 val totals = sums(cols, b.rows.filter { env.active(it) }.map { RowData(it.bid, it.v.toMap()) }.filter { isFilled(cols, it) })
                 Row(Modifier.background(Color(0xFF1E293B)).padding(vertical = 4.dp)) {
-                    Box(Modifier.width(44.dp))
                     cols.forEachIndexed { k, c ->
                         Box(Modifier.width(colWidth(c).dp).padding(horizontal = 6.dp)) {
                             Text(if (k == 0) "Total" else if (c.field != "number" && isNumCol(c)) (totals[c.i] ?: 0).toString() else "", color = Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -432,10 +398,6 @@ private fun BlockView(env: Env, b: Block, offset: Int, onCommit: () -> Unit, onM
                     }
                 }
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Btn("＋ صف", Modifier.weight(1f), color = Color(0xFF334155)) { b.rows.add(env.blank()) }
-            Btn("تصدير هذه الجزئية", Modifier.weight(2f), color = Color(0xFF38BDF8)) { onExport() }
         }
     }
 }
