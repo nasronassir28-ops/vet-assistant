@@ -25,6 +25,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -355,6 +358,9 @@ private fun BlockView(env: Env, b: Block, offset: Int, onCommit: () -> Unit, onM
                 }
             }
         }
+        // اتجاه الجدول كما في النموذج الأصلي: من اليسار إلى اليمين إن كانت أعمدته غالباً فرنسية
+        val tableDir = if (cols.count { it.isArabic } > cols.size / 2) LayoutDirection.Rtl else LayoutDirection.Ltr
+        CompositionLocalProvider(LocalLayoutDirection provides tableDir) {
         Box(Modifier.horizontalScroll(rememberScrollState())) {
             Column(Modifier.width(totalW.dp)) {
                 Row(Modifier.background(Color(0xFF1E293B))) {
@@ -398,6 +404,7 @@ private fun BlockView(env: Env, b: Block, offset: Int, onCommit: () -> Unit, onM
                     }
                 }
             }
+        }
         }
     }
 }
