@@ -139,10 +139,9 @@ private fun ArchiveFile(camp: JSONObject, vac: JSONObject, onBack: () -> Unit, o
                 Text("الشهادات الصحية", color = Accent, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
                 val hTpl = Ops.templateBytes(Ops.templateOf(vid, "health"))
                 if (hTpl == null) Note("لا يوجد نموذج شهادة صحية لهذا اللقاح.", Amber)
-                else FileRow("كل الشهادات في ملف واحد", "تاريخ نهاية شهر " + monthLabelAr(months.last()), { onSec(ASec.Health) }, {
+                else FileRow("كل الشهادات في ملف واحد", "شهادة لكل مربٍّ في كل جزئية، بتاريخ نهاية شهر جزئيتها", { onSec(ASec.Health) }, {
                     val mk = months.last()
-                    val y = mk.take(4).toInt(); val m = mk.takeLast(2).toInt()
-                    Reports.buildHealthDoc(ch, hTpl, Reports.healthGroups(ch), monthEnd(y, m))
+                    Reports.buildHealthDoc(ch, hTpl, Reports.healthGroupsPerPartial(ch), monthEnd(mk.take(4).toInt(), mk.takeLast(2).toInt()))
                 }, "$name - الشهادات الصحية.docx") { msg = it }
 
                 // --- القائمة الاسمية ---

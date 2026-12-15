@@ -223,16 +223,18 @@ class HcGroup(
     var number: String = ""
     var sheep: Long = 0
     var ewes: Long? = null
+    /** تاريخ الشهادة الخاص بهذه المجموعة (نهاية شهر جزئيتها)؛ فارغ = التاريخ العام. */
+    var date: String = ""
 }
 
 /** يجمع صفوف الجزئيات في شهادات: breederOf(row) تعطي بيانات السجل إن وُجدت. */
-fun hcGroups(cols: List<Col>, parts: List<PartData>, breederOf: (RowData) -> Map<String, String>?): List<HcGroup> {
+fun hcGroups(cols: List<Col>, parts: List<PartData>, breederOf: (RowData) -> Map<String, String>?, startSeq: Int = 0): List<HcGroup> {
     val nc = cols.firstOrNull { it.field in NAME_FIELDS } ?: return emptyList()
     val cc = cols.firstOrNull { it.field == "cin" }
     val sc = cols.firstOrNull { it.field == "sheep" } ?: usedCols(cols).firstOrNull()
     val ec = cols.firstOrNull { it.field == "ewes" }
     val map = LinkedHashMap<String, HcGroup>()
-    var seq = 0
+    var seq = startSeq
     for (p in parts) for (r in p.rows) {
         if (!isFilled(cols, r) || !hasCounts(cols, r)) continue
         seq++
@@ -329,7 +331,8 @@ fun buildHealth(template: ByteArray, cols: List<Col>, cfg: HcCfg, groups: List<H
     var unmatched = 0
     groups.forEachIndexed { gi, g ->
         val nodes = unit.map { it.cloneNode(true) as Element }.toMutableList()
-        val vals = mapOf("ar" to hcVals(cols, cfg, g, date, "ar"), "fr" to hcVals(cols, cfg, g, date, "fr"))
+        val gd = g.date.ifEmpty { date }
+        val vals = mapOf("ar" to hcVals(cols, cfg, g, gd, "ar"), "fr" to hcVals(cols, cfg, g, gd, "fr"))
         val dots = "................"
         for (n in nodes) {
             n.deep("br").filter { it.attrW("type") == "page" }.forEach { it.parentNode.removeChild(it) }

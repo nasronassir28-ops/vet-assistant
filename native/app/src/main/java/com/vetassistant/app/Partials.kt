@@ -3,6 +3,7 @@ package com.vetassistant.app
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -99,6 +100,49 @@ private class Env(val cols: List<Col>, val campId: String) {
             if (x.isEmpty()) continue
             if (isName) { if (overwriteName) r.v[c.i] = x } else if ((r.v[c.i] ?: "").isBlank()) r.v[c.i] = x
         }
+    }
+
+    class Sug(val title: String, val sub: String, val json: JSONObject?, val brd: Brd, val score: Double)
+
+    /** اقتراحات الأسماء من أول حرفين بالعربية أو الفرنسية: السجل أولاً ثم الملفات المحفوظة. */
+    fun suggest(q: String): List<Sug> {
+        val qn = q.trim()
+        if (qn.length < 2) return emptyList()
+        val qAr = Reg.arNorm(qn).replace(Regex("[^\\u0600-\\u06FF]"), "").replace(Regex("^ال(?=.)"), "")
+        val qLat = Reg.phon(qn)
+        val isAr = qAr.isNotEmpty()
+        val T = Reg.tokens(qn, dict)
+        val out = ArrayList<Sug>()
+        val seen = HashSet<String>()
+        fun consider(b: Brd, j: JSONObject?) {
+            val names = Reg.namesOf(b)
+            if (names.isEmpty()) return
+            var best = 0.0
+            for (nm in names) {
+                val toks = Reg.tokens(nm, dict)
+                for (t in toks) {
+                    if (isAr && t.ar.isNotEmpty() && t.ar.startsWith(qAr)) best = maxOf(best, 0.95)
+                    if (!isAr && t.lat.isNotEmpty() && qLat.isNotEmpty() && t.lat.startsWith(qLat)) best = maxOf(best, 0.95)
+                }
+                if (Reg.nb(nm).startsWith(Reg.nb(qn))) best = maxOf(best, 0.97)
+                best = maxOf(best, Reg.score(T, toks))
+            }
+            if (best < 0.7) return
+            val title = b["nameAr"].orEmpty().ifEmpty { b["nameFr"].orEmpty() }.ifEmpty { b["name"].orEmpty() }
+            val dedupe = Reg.nb(title) + "#" + b["cin"].orEmpty()
+            if (!seen.add(dedupe)) return
+            val sub = listOf(b["fatherFr"].orEmpty().ifEmpty { b["fatherAr"].orEmpty() }, b["municipality"].orEmpty().ifEmpty { b["municipalityAr"].orEmpty() }, b["card"].orEmpty()).filter { it.isNotEmpty() }.joinToString(" — ")
+            out.add(Sug(title, sub, j, b, best))
+        }
+        regMaps.forEachIndexed { i, b -> consider(b, regJson.getOrNull(i)) }
+        if (out.size < 6) extra.forEach { consider(it, null) }
+        return out.sortedByDescending { it.score }.take(6)
+    }
+
+    fun applySug(r: RowState, s: Sug) {
+        r.sugg = ""
+        if (s.json != null) { r.bid = s.json.optString("id"); fillFrom(r, s.json, true) }
+        else { r.bid = ""; r.fromFile = true; fillFrom(r, brdJson(s.brd), true) }
     }
 
     /** يبحث عن المربي بعد كتابة اسمه: السجل أولاً ثم الملفات المحفوظة؛ يملأ الباقي أو ينبّه للتشابه. */
@@ -329,6 +373,8 @@ private fun BlockView(env: Env, b: Block, offset: Int, onCommit: () -> Unit, onM
     val issues = findIssues(cols, b.rows)
     LaunchedEffect(b.from, b.to, b.date) { delay(700); env.persist(b) }
     val totalW = cols.sumOf { colWidth(it) }
+    var sugRow by remember { mutableStateOf(-1) }
+    var sugCol by remember { mutableStateOf(-1) }
     Column(Modifier.fillMaxWidth().background(Card, RoundedCornerShape(14.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("الجزئية ${"%02d".format(b.number)}/${b.to.ifEmpty { b.date }.take(4)}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
@@ -345,6 +391,21 @@ private fun BlockView(env: Env, b: Block, offset: Int, onCommit: () -> Unit, onM
                 Text("⚠ ${issues.msgs.size} تنبيه — الخانات الحمراء تحتاج إصلاحاً", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 issues.msgs.take(4).forEach { Text("• $it", color = Color.White, fontSize = 12.sp) }
                 if (issues.msgs.size > 4) Text("… و${issues.msgs.size - 4} أخرى", color = Color.White, fontSize = 12.sp)
+            }
+        }
+        val sugText = if (sugRow in b.rows.indices && sugCol >= 0) b.rows[sugRow].v[sugCol].orEmpty() else ""
+        val sugs = if (sugRow in b.rows.indices && b.rows[sugRow].bid.isEmpty()) env.suggest(sugText) else emptyList()
+        if (sugs.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().background(Color(0xFF0F1830), RoundedCornerShape(10.dp)).padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("اقتراحات للسطر ${offset + sugRow + 1} — اضغط لتعبئة السطر", color = Accent, fontSize = 12.sp)
+                sugs.forEach { sg ->
+                    Column(Modifier.fillMaxWidth().background(Color(0xFF1E293B), RoundedCornerShape(8.dp)).clickable {
+                        val rr = b.rows[sugRow]; env.applySug(rr, sg); sugRow = -1; onCommit()
+                    }.padding(8.dp)) {
+                        Text(sg.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        if (sg.sub.isNotEmpty()) Text(sg.sub, color = Muted, fontSize = 11.sp)
+                    }
+                }
             }
         }
         val nameCol = env.nameCols.firstOrNull()
@@ -387,6 +448,7 @@ private fun BlockView(env: Env, b: Block, offset: Int, onCommit: () -> Unit, onM
                                                 if (c.field in NAME_FIELDS && r.bid.isEmpty() && (r.v[c.i] ?: "").isNotBlank()) env.autoFill(r, c)
                                                 onCommit()
                                             }
+                                            if (st.isFocused) { if (c.field in NAME_FIELDS) { sugRow = idx; sugCol = c.i } else sugRow = -1 }
                                             was = st.isFocused
                                         },
                                     )

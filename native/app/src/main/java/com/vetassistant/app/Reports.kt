@@ -75,6 +75,22 @@ object Reports {
 
     fun healthGroups(ch: Chain): List<HcGroup> = hcGroups(ch.cols, ch.parts, breederLookup())
 
+    /** شهادة لكل مربٍّ في كل جزئية، تحمل تاريخ نهاية شهر تلك الجزئية، والترقيم متصل عبر الجزئيات. */
+    fun healthGroupsPerPartial(ch: Chain): List<HcGroup> {
+        val look = breederLookup()
+        val out = ArrayList<HcGroup>()
+        var seq = 0
+        for (p in ch.parts.sortedWith(compareBy({ it.year }, { it.number }))) {
+            val mk = monthOf(p)
+            val end = if (Regex("^\\d{4}-\\d{2}$").matches(mk)) monthEnd(mk.take(4).toInt(), mk.takeLast(2).toInt()) else p.date
+            val gs = hcGroups(ch.cols, listOf(p), look, seq)
+            seq += p.rows.count { isFilled(ch.cols, it) && hasCounts(ch.cols, it) }
+            gs.forEach { it.date = end }
+            out.addAll(gs)
+        }
+        return out
+    }
+
     fun buildHealthDoc(ch: Chain, tpl: ByteArray, groups: List<HcGroup>, date: String): ByteArray =
         buildHealth(tpl, ch.cols, Ops.hcCfg(), groups, date).bytes
 }
