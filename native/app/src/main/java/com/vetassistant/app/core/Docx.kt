@@ -26,7 +26,35 @@ class Docx(val entries: LinkedHashMap<String, ByteArray>, val dom: Document) {
     val body: Element get() = dom.getElementsByTagNameNS(W, "body").item(0) as Element
 
     /** يعيد حزمة الملف بعد تحويل الأرقام الهندية إلى غربية في النصوص. */
+    /**
+     * جدول أعرض من مساحة الصفحة يُقصّ عند الطباعة (يحدث في بعض النماذج). نُزيحه أفقياً فقط ليتوسط الصفحة
+     * دون تغيير أعمدته أو محتواه، ولا نمسّ الجداول التي تتسع أصلاً.
+     */
+    fun fitTablesToPage() {
+        val sect = body.deep("sectPr").lastOrNull() ?: return
+        val pageW = sect.deep("pgSz").firstOrNull()?.attrW("w")?.toIntOrNull() ?: return
+        val left = sect.deep("pgMar").firstOrNull()?.attrW("left")?.toIntOrNull() ?: return
+        val margin = 300
+        for (tbl in body.kids().filter { it.localName == "tbl" }) {
+            val pr = tbl.kids().firstOrNull { it.localName == "tblPr" } ?: continue
+            val grid = tbl.kids().firstOrNull { it.localName == "tblGrid" } ?: continue
+            val tw = grid.kids().sumOf { it.attrW("w")?.toIntOrNull() ?: 0 }
+            if (tw <= 0 || tw > pageW - 2 * margin) continue
+            var ind = pr.kids().firstOrNull { it.localName == "tblInd" }
+            val start = left + (ind?.attrW("w")?.toIntOrNull() ?: 0)
+            if (start >= margin && start + tw <= pageW - margin) continue
+            val newInd = (pageW - tw) / 2 - left
+            if (ind == null) {
+                ind = dom.w("tblInd")
+                val after = pr.kids().lastOrNull { it.localName in setOf("tblW", "jc", "tblCellSpacing") }
+                if (after != null) pr.insertBefore(ind, after.nextSibling) else pr.appendChild(ind)
+            }
+            ind!!.setW("w", newInd.toString()); ind.setW("type", "dxa")
+        }
+    }
+
     fun toBytes(): ByteArray {
+        try { fitTablesToPage() } catch (e: Exception) { }
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { z ->
             for ((name, data) in entries) {

@@ -83,7 +83,7 @@ private fun FileRow(title: String, sub: String, onEdit: () -> Unit, bytes: () ->
                 try { val b = bytes(); if (b == null) onMsg("تعذر بناء الملف (تحقق من النماذج).") else Ops.share(ctx, b, fileName) } catch (e: Exception) { onMsg("تعذر: ${e.message}") }
             }
             Btn("طباعة", Modifier.weight(1f), color = Accent2) {
-                try { val b = bytes(); if (b == null) onMsg("تعذر بناء الملف (تحقق من النماذج).") else Ops.open(ctx, b, fileName) } catch (e: Exception) { onMsg("تعذر: ${e.message}") }
+                try { val b = bytes(); if (b == null) onMsg("تعذر بناء الملف (تحقق من النماذج).") else if (fileName.endsWith(".docx")) Printer.printDocx(ctx, b, fileName.removeSuffix(".docx")) else Ops.open(ctx, b, fileName) } catch (e: Exception) { onMsg("تعذر: ${e.message}") }
             }
         }
     }
