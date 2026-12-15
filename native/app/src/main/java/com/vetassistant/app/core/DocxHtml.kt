@@ -121,7 +121,9 @@ class DocxHtml(private val d: Docx) {
     private fun fontCss(r: RP, ar: Boolean): String {
         val f = if (ar) (r.fCs ?: r.fAscii) else r.fAscii
         val q = f?.let { "'" + it.replace("'", "") + "'," } ?: ""
-        return if (ar) "$q'Noto Naskh Arabic','Droid Arabic Naskh','Noto Sans Arabic','Traditional Arabic',serif"
+        val sansAr = f != null && listOf("Arial", "Tahoma", "Calibri", "Segoe", "Verdana", "Helvetica").any { f.contains(it, true) }
+        return if (ar && sansAr) "$q'Noto Sans Arabic','Droid Sans Arabic','Noto Sans Arabic UI','Roboto',sans-serif"
+        else if (ar) "$q'Noto Naskh Arabic','Droid Arabic Naskh','Noto Sans Arabic','Traditional Arabic',serif"
         else when {
             f != null && f.contains("Times", true) -> "$q'Liberation Serif','Noto Serif',serif"
             f != null && (f.contains("Arial", true) || f.contains("Calibri", true) || f.contains("Tahoma", true)) -> "$q'Liberation Sans','Roboto',sans-serif"
