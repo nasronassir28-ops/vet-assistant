@@ -9,6 +9,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.vetassistant.app.core.Docx
 import com.vetassistant.app.core.DocxHtml
+import com.vetassistant.app.core.HtmlDoc
 
 /**
  * الطباعة كما في التطبيق القديم: يُحوَّل ملف Word إلى صفحة HTML تُرسم داخل WebView ثم تُرسل لنظام الطباعة،
@@ -30,6 +31,9 @@ object Printer {
         wv.settings.javaScriptEnabled = true
         wv.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String?) {
+                view.postDelayed({ startPrint(act, view, doc, title) }, 400)
+            }
+            private fun startPrint(act: Activity, view: WebView, doc: HtmlDoc, title: String) {
                 val pm = act.getSystemService(Context.PRINT_SERVICE) as PrintManager
                 val size = if (doc.landscape) PrintAttributes.MediaSize.ISO_A4.asLandscape() else PrintAttributes.MediaSize.ISO_A4
                 val attrs = PrintAttributes.Builder().setMediaSize(size).setMinMargins(PrintAttributes.Margins.NO_MARGINS).build()
@@ -37,6 +41,7 @@ object Printer {
             }
         }
         keep = wv
-        wv.loadDataWithBaseURL(null, doc.html, "text/html", "UTF-8", null)
+        wv.settings.allowFileAccess = true
+        wv.loadDataWithBaseURL("file:///android_asset/", doc.html, "text/html", "UTF-8", null)
     }
 }

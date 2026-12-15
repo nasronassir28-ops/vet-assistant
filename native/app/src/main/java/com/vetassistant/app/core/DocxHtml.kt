@@ -122,7 +122,7 @@ class DocxHtml(private val d: Docx) {
         val f = if (ar) (r.fCs ?: r.fAscii) else r.fAscii
         val q = f?.let { "'" + it.replace("'", "") + "'," } ?: ""
         val sansAr = f != null && listOf("Arial", "Tahoma", "Calibri", "Segoe", "Verdana", "Helvetica").any { f.contains(it, true) }
-        return if (ar && sansAr) "$q'Noto Sans Arabic','Droid Sans Arabic','Noto Sans Arabic UI','Roboto',sans-serif"
+        return if (ar && sansAr) "$q'VetArabic','Noto Sans Arabic','Droid Sans Arabic','Noto Sans Arabic UI','Roboto',sans-serif"
         else if (ar) "$q'Noto Naskh Arabic','Droid Arabic Naskh','Noto Sans Arabic','Traditional Arabic',serif"
         else when {
             f != null && f.contains("Times", true) -> "$q'Liberation Serif','Noto Serif',serif"
@@ -355,6 +355,7 @@ class DocxHtml(private val d: Docx) {
         val sb = StringBuilder()
         sb.append("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>")
         sb.append("@page{size:").append(fmt(w)).append("pt ").append(fmt(h)).append("pt;margin:0}")
+        sb.append("@font-face{font-family:'VetArabic';src:url('fonts/NotoSansArabic-Regular.ttf');font-weight:normal}")
         sb.append("html,body{margin:0;padding:0;background:#fff;color:#000}")
         val hd = m("header", 708.0)
         val hdr = headerHtml(sect, maxOf(mt - hd, 0.0))
