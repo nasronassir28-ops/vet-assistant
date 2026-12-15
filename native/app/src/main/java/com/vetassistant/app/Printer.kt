@@ -27,7 +27,7 @@ object Printer {
         val act = activityOf(ctx) ?: throw IllegalStateException("تعذرت الطباعة من هذه الشاشة")
         val doc = DocxHtml(Docx.open(bytes)).render()
         val wv = WebView(act)
-        wv.settings.javaScriptEnabled = false
+        wv.settings.javaScriptEnabled = true
         wv.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String?) {
                 val pm = act.getSystemService(Context.PRINT_SERVICE) as PrintManager

@@ -28,6 +28,18 @@ private fun Element.on(name: String): Boolean { val e = c(name) ?: return false;
 private fun tw(v: String?): Double? = v?.toDoubleOrNull()?.div(20.0)
 private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 private fun isAr(s: String) = s.any { it in '؀'..'ۿ' || it in 'ݐ'..'ݿ' || it in 'ﭐ'..'﻿' }
+private const val PBDIV = "<div class=\"pb\" style=\"break-after:page;height:0\"></div>"
+private fun anyDeep(e: Element, local: String): List<Element> {
+    val l = e.getElementsByTagName("*"); val out = ArrayList<Element>()
+    for (i in 0 until l.length) { val x = l.item(i) as Element; if (x.localName == local) out.add(x) }
+    return out
+}
+private fun len(v: String?): Double? {
+    if (v == null) return null
+    val m = Regex("^(-?[0-9.]+)\\s*(pt|in|cm|mm|px)?").find(v.trim()) ?: return null
+    val n = m.groupValues[1].toDoubleOrNull() ?: return null
+    return when (m.groupValues[2]) { "in" -> n * 72; "cm" -> n * 28.3465; "mm" -> n * 2.83465; "px" -> n * 0.75; else -> n }
+}
 private fun fmt(d: Double) = String.format(java.util.Locale.US, "%.2f", d)
 
 private val HL = mapOf("yellow" to "#ffff00", "green" to "#00ff00", "cyan" to "#00ffff", "magenta" to "#ff00ff", "blue" to "#0000ff", "red" to "#ff0000", "lightGray" to "#d3d3d3", "darkGray" to "#a9a9a9")
@@ -144,9 +156,47 @@ class DocxHtml(private val d: Docx) {
             "br" -> { flush(); if (k.attrW("type") == "page") sb.append("\u0001PB\u0001") else sb.append("<br>") }
             "cr" -> { flush(); sb.append("<br>") }
             "noBreakHyphen" -> buf.append("‑")
+            "pict", "drawing", "AlternateContent" -> { flush(); pending.append(shapeHtml(k, pStyle, para)) }
         }
         flush()
         return sb.toString()
+    }
+
+    private var pending = StringBuilder()
+
+    private fun shapeHtml(k: Element, pStyle: String?, para: Element): String {
+        var root = k
+        if (k.localName == "AlternateContent") root = k.c("Choice") ?: return ""
+        val out = StringBuilder()
+        for (tx in anyDeep(root, "txbxContent")) {
+            var sh: Element? = tx.parentNode as? Element
+            while (sh != null && sh.localName != "rect" && sh.localName != "shape" && sh.localName != "anchor" && sh.localName != "inline" && sh.localName != "wsp") sh = sh.parentNode as? Element
+            val css = StringBuilder("position:absolute;box-sizing:border-box;")
+            var stroked = true
+            if (sh != null && (sh.localName == "rect" || sh.localName == "shape")) {
+                val st = (sh.getAttribute("style") ?: "").split(";").mapNotNull { val i = it.indexOf(':'); if (i > 0) it.substring(0, i).trim() to it.substring(i + 1).trim() else null }.toMap()
+                len(st["margin-left"])?.let { css.append("left:").append(fmt(it)).append("pt;") }
+                len(st["margin-top"])?.let { css.append("top:").append(fmt(it)).append("pt;") }
+                len(st["width"])?.let { css.append("width:").append(fmt(it)).append("pt;") }
+                len(st["height"])?.let { css.append("min-height:").append(fmt(it)).append("pt;") }
+                if (sh.getAttribute("stroked") == "f") stroked = false
+            } else if (sh != null) {
+                val ext = anyDeep(sh, "extent").firstOrNull()
+                val cx = ext?.getAttribute("cx")?.toDoubleOrNull(); val cy = ext?.getAttribute("cy")?.toDoubleOrNull()
+                val offs = anyDeep(sh, "posOffset").map { it.textContent?.trim()?.toDoubleOrNull() ?: 0.0 }
+                if (offs.size >= 2) css.append("left:").append(fmt(offs[0] / 12700)).append("pt;top:").append(fmt(offs[1] / 12700)).append("pt;")
+                if (cx != null) css.append("width:").append(fmt(cx / 12700)).append("pt;")
+                if (cy != null) css.append("min-height:").append(fmt(cy / 12700)).append("pt;")
+                stroked = false
+            }
+            if (stroked) css.append("border:1pt solid #000;")
+            css.append("background:#fff;display:block;")
+            val saved = pending; pending = StringBuilder()
+            val inner = blocks(tx)
+            pending = saved
+            out.append("<div style=\"").append(css).append("\">").append(inner).append("</div>")
+        }
+        return out.toString()
     }
 
     private fun paraProps(p: Element): PP {
@@ -181,21 +231,24 @@ class DocxHtml(private val d: Docx) {
         // حجم علامة الفقرة للأسطر الفارغة
         val rp = RP(); applyR(defR, rp); (chain(defStyle) + chain(sid)).forEach { applyR(it.rpr, rp) }; applyR(pPr?.c("rPr"), rp)
         (rp.sz ?: rp.szCs)?.let { css.append("font-size:").append(fmt(it)).append("pt;") }
+        val savedPending = pending; pending = StringBuilder()
         val inner = StringBuilder()
         for (k in p.kids()) when (k.localName) {
             "r" -> inner.append(runHtml(k, sid, p))
             "hyperlink", "smartTag", "sdt", "ins" -> k.kids().filter { it.localName == "r" }.forEach { inner.append(runHtml(it, sid, p)) }
         }
         val body = inner.toString()
+        val shapes = pending.toString(); pending = savedPending
         val parts = body.split("\u0001PB\u0001")
         val out = StringBuilder()
         parts.forEachIndexed { i, part ->
-            val brk = if (i == 0 && pp.pageBreakBefore) "break-before:page;" else ""
+            if (i == 0 && pp.pageBreakBefore) out.append(PBDIV)
+            val brk = ""
             val content = if (part.isEmpty() && parts.size == 1) "​" else part
             out.append("<p style=\"").append(css).append(brk).append("\">").append(content.ifEmpty { "​" }).append("</p>")
-            if (i < parts.size - 1) out.append("<div style=\"break-after:page;height:0\"></div>")
+            if (i < parts.size - 1) out.append(PBDIV)
         }
-        return out.toString()
+        return if (shapes.isEmpty()) out.toString() else "<div style=\"position:relative\">" + out + shapes + "</div>"
     }
 
     private fun border(e: Element?, name: String, fallback: Element?): String? {
@@ -243,7 +296,7 @@ class DocxHtml(private val d: Docx) {
                 val tcPr = cell.tc.c("tcPr")
                 val tcb = tcPr?.c("tcBorders")
                 val last = cell.start + cell.span >= grid.size
-                val st = StringBuilder("vertical-align:top;overflow:hidden;")
+                val st = StringBuilder("vertical-align:top;overflow-wrap:anywhere;word-break:break-word;")
                 st.append("padding:0 ").append(fmt(padR)).append("pt 0 ").append(fmt(padL)).append("pt;")
                 val fb: (String, Boolean) -> String? = { n, edge -> border(tcb, n, null) ?: (if (edge) border(tb ?: styleB, n, null) else (border(tb ?: styleB, if (n == "top" || n == "bottom") "insideH" else "insideV", null))) }
                 fb("top", ri == 0)?.let { st.append("border-top:").append(it).append(";") }
@@ -272,6 +325,19 @@ class DocxHtml(private val d: Docx) {
         return sb.toString()
     }
 
+    private fun headerHtml(sect: Element?, minH: Double): String {
+        try {
+            val rid = sect?.kids()?.firstOrNull { it.localName == "headerReference" && (it.attrW("type") ?: "default") == "default" }
+                ?.let { it.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") }
+            if (rid.isNullOrEmpty()) return ""
+            val rels = Docx.parse(d.entries["word/_rels/document.xml.rels"] ?: return "").documentElement
+            val target = anyDeep(rels, "Relationship").firstOrNull { it.getAttribute("Id") == rid }?.getAttribute("Target") ?: return ""
+            val hb = d.entries["word/" + target.removePrefix("/word/").removePrefix("word/")] ?: return ""
+            val root = Docx.parse(hb).documentElement
+            return "<div style=\"min-height:" + fmt(minH) + "pt;overflow:hidden\">" + blocks(root) + "</div>"
+        } catch (e: Exception) { return "" }
+    }
+
     fun render(): HtmlDoc {
         try { d.fitTablesToPage() } catch (e: Exception) { }
         val body = d.body
@@ -288,10 +354,20 @@ class DocxHtml(private val d: Docx) {
         sb.append("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>")
         sb.append("@page{size:").append(fmt(w)).append("pt ").append(fmt(h)).append("pt;margin:0}")
         sb.append("html,body{margin:0;padding:0;background:#fff;color:#000}")
-        sb.append("#doc{box-sizing:border-box;width:").append(fmt(w)).append("pt;padding:").append(fmt(mt)).append("pt ").append(fmt(mr)).append("pt ").append(fmt(mb)).append("pt ").append(fmt(ml)).append("pt}")
+        val hd = m("header", 708.0)
+        val hdr = headerHtml(sect, maxOf(mt - hd, 0.0))
+        val padTop = if (hdr.isNotEmpty()) hd else mt
+        sb.append("#doc{box-sizing:border-box;width:").append(fmt(w)).append("pt;padding:").append(fmt(padTop)).append("pt ").append(fmt(mr)).append("pt ").append(fmt(mb)).append("pt ").append(fmt(ml)).append("pt}")
         sb.append("table{page-break-inside:auto}tr{page-break-inside:avoid}")
         sb.append("</style></head><body><div id=\"doc\">")
-        sb.append(blocks(body))
+        var content = blocks(body)
+        if (hdr.isNotEmpty()) {
+            content = hdr + content.replace(PBDIV, PBDIV + "<div class=\"pb\" style=\"padding-top:" + fmt(hd) + "pt\">" + hdr + "</div>")
+            // لا ترويسة بعد فاصل أخير فارغ
+            content = content.replace(Regex(Regex.escape(PBDIV) + "<div class=\"pb\" style=\"padding-top:[^>]*>" + Regex.escape(hdr) + "</div>$"), "")
+        }
+        sb.append(content)
+        sb.append("<script>window.onload=function(){var d=document.getElementById('doc');var H=").append(fmt(h * 96 / 72)).append(";var pb=document.querySelectorAll('.pb');var i;for(i=0;i<pb.length;i++)pb[i].style.display='none';var x=d.offsetHeight;if(pb.length&&x>H*0.985){for(i=0;i<pb.length;i++)pb[i].style.display='';}else if(x>H){d.style.zoom=(H/x*0.985);}};</script>")
         sb.append("</div></body></html>")
         return HtmlDoc(sb.toString(), land, w, h)
     }
