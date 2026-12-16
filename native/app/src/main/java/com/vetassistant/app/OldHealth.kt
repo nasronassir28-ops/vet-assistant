@@ -94,7 +94,7 @@ fun OldHealthScreen(vac: JSONObject, onBack: () -> Unit) {
             val t = tpl
             if (s != null && t != null) {
                 val an = remember(t, s) { try { hcAnalyze(Docx.open(t), s.cols) } catch (e: Exception) { null } }
-                val groups = remember(s) { hcGroupsPerPartial(s.cols, s.parts) { null } }
+                val groups = remember(s) { hcGroupsPerPartial(s.cols, s.parts, oldLookup(s.cols)) }
                 if (an == null) { Note("تعذر تحليل نموذج الشهادة.", Warn); return@Column }
                 an.warnings.forEach { Note("⚠ $it", Warn) }
                 hcMissingColumns(an, s.cols).takeIf { it.isNotEmpty() }?.let { Note("⚠ أعمدة ناقصة في الملف تحتاجها الشهادة: " + it.joinToString("، "), Warn) }
@@ -173,5 +173,32 @@ fun OldHealthScreen(vac: JSONObject, onBack: () -> Unit) {
             },
             confirmButton = {}, dismissButton = { TextButton(onClick = { pick = Pick.None }) { Text("إغلاق") } },
         )
+    }
+}
+
+/**
+ * بيانات المربي لأسطر ملف قديم: من «سجل المربين» إن وُجد، وإلا تُترجم قيم الملف (الاسم والأب والمنطقة)
+ * بقاموس التطبيق، فتمتلئ خانات الاسم والمنطقة العربية في الشهادة.
+ */
+private fun oldLookup(cols: List<Col>): (RowData) -> Map<String, String>? {
+    val all = Ops.breeders().map { toBrd(it) }
+    val d = loadDict()
+    fun cv(r: RowData, f: String) = cols.firstOrNull { it.field == f }?.let { (r.values[it.i] ?: "").trim() } ?: ""
+    return { r ->
+        val nm = cols.firstOrNull { it.field in NAME_FIELDS }?.let { (r.values[it.i] ?: "").trim() } ?: ""
+        val fa = cv(r, "fatherFr").ifEmpty { cv(r, "fatherAr") }
+        val area = cv(r, "area").ifEmpty { cv(r, "areaAr") }
+        val out = LinkedHashMap<String, String>()
+        fun ar(x: String) = if (x.isEmpty()) "" else if (hasAr(x)) x else Reg.translate(x, d).text
+        if (nm.isNotEmpty()) { if (hasAr(nm)) out["nameAr"] = nm else { out["nameFr"] = nm; out["nameAr"] = ar(nm) } }
+        if (fa.isNotEmpty()) { if (hasAr(fa)) out["fatherAr"] = fa else { out["fatherFr"] = fa; out["fatherAr"] = ar(fa) } }
+        if (area.isNotEmpty()) { if (hasAr(area)) out["areaAr"] = area else { out["area"] = area; out["areaAr"] = Reg.translatePlace(area, d).text } }
+        try {
+            val m = Reg.find(nm, all, d, cv(r, "cin"), cv(r, "card"), listOf(cv(r, "fatherFr"), cv(r, "fatherAr")).filter { it.isNotEmpty() })
+            if (m != null && m.kind in listOf("cin", "exact", "high", "cinTypo")) {
+                Ops.breederMap(JSONObject(m.b as Map<*, *>)).forEach { (k, v) -> if (v.isNotBlank()) out[k] = v }
+            }
+        } catch (e: Exception) { }
+        out
     }
 }
