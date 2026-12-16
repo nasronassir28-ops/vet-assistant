@@ -195,7 +195,7 @@ private fun oldLookup(cols: List<Col>): (RowData) -> Map<String, String>? {
         if (area.isNotEmpty()) { if (hasAr(area)) out["areaAr"] = area else { out["area"] = area; out["areaAr"] = Reg.translatePlace(area, d).text } }
         try {
             val m = Reg.find(nm, all, d, cv(r, "cin"), cv(r, "card"), listOf(cv(r, "fatherFr"), cv(r, "fatherAr")).filter { it.isNotEmpty() })
-            if (m != null && m.kind in listOf("cin", "exact", "high", "cinTypo")) {
+            if (m != null && m.kind != "doubt") {
                 Ops.breederMap(JSONObject(m.b as Map<*, *>)).forEach { (k, v) -> if (v.isNotBlank()) out[k] = v }
             }
         } catch (e: Exception) { }
