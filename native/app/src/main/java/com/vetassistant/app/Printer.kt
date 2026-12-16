@@ -39,8 +39,9 @@ object Printer {
             .setMinMargins(PrintAttributes.Margins.NO_MARGINS).build()
     }
 
-    private fun load(act: Activity, doc: HtmlDoc, ready: (WebView) -> Unit) {
+    private fun load(act: Activity, doc: HtmlDoc, attach: Boolean = false, ready: (WebView) -> Unit) {
         val wv = WebView(act)
+        if (attach) { wv.alpha = 0f; act.addContentView(wv, android.view.ViewGroup.LayoutParams(2, 2)) }
         wv.settings.javaScriptEnabled = true
         wv.settings.allowFileAccess = true
         wv.webViewClient = object : WebViewClient() {
@@ -58,10 +59,16 @@ object Printer {
             val doc = DocxHtml(Docx.open(bytes)).render()
             val dir = File(ctx.cacheDir, "out").also { it.mkdirs() }
             val f = File(dir, name.replace(Regex("[^\\p{L}\\p{N} ._-]"), "_") + ".pdf")
-            load(act, doc) { view ->
-                android.print.PdfPrint.write(view.createPrintDocumentAdapter(name), attrsFor(doc), f) { ok ->
-                    view.post { keep = null; cb(if (ok && f.length() > 0) f else null) }
-                }
+            val fin = java.util.concurrent.atomic.AtomicBoolean(false)
+            val h = android.os.Handler(android.os.Looper.getMainLooper())
+            val finish = { r: File? -> if (fin.compareAndSet(false, true)) { (keep?.parent as? android.view.ViewGroup)?.removeView(keep); keep = null; cb(r) } }
+            h.postDelayed({ finish(null) }, 25000)
+            load(act, doc, true) { view ->
+                try {
+                    android.print.PdfPrint.write(view.createPrintDocumentAdapter(name), attrsFor(doc), f) { ok ->
+                        h.post { finish(if (ok && f.length() > 0) f else null) }
+                    }
+                } catch (e: Exception) { finish(null) }
             }
         } catch (e: Exception) { cb(null) }
     }

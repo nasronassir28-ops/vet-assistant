@@ -6,8 +6,10 @@ import java.io.File
 
 /** يكتب مخرجات PrintDocumentAdapter (من WebView) في ملف PDF؛ يجب أن يكون في حزمة android.print للوصول لمنشئات الـcallbacks. */
 object PdfPrint {
-    fun write(adapter: PrintDocumentAdapter, attrs: PrintAttributes, out: File, done: (Boolean) -> Unit) {
+    fun write(adapter: PrintDocumentAdapter, attrs: PrintAttributes, out: File, done0: (Boolean) -> Unit) {
+        val done: (Boolean) -> Unit = { ok -> try { adapter.onFinish() } catch (e: Exception) { }; done0(ok) }
         try {
+            adapter.onStart()
             adapter.onLayout(null, attrs, CancellationSignal(), object : PrintDocumentAdapter.LayoutResultCallback() {
                 override fun onLayoutFinished(info: PrintDocumentInfo?, changed: Boolean) {
                     try {
