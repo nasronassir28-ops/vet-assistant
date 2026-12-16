@@ -129,6 +129,8 @@ fun FinalSection(camp: JSONObject, vac: JSONObject, onBack: () -> Unit) {
 
 @Composable
 fun HealthSection(camp: JSONObject, vac: JSONObject, onBack: () -> Unit) {
+    var old by remember { mutableStateOf(false) }
+    if (old) { OldHealthScreen(vac) { old = false }; return }
     val ctx = LocalContext.current
     val rev = Store.rev
     val ch = remember(rev) { Reports.chain(camp) }
@@ -138,6 +140,7 @@ fun HealthSection(camp: JSONObject, vac: JSONObject, onBack: () -> Unit) {
     var msg by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
         TopBar("الشهادات الصحية", onBack)
+        Btn("استخراج شهادات من ملف قديم", Modifier.fillMaxWidth().padding(16.dp, 8.dp), color = Accent2) { old = true }
         if (ch == null) { Note("لا يوجد نموذج «حصيلة جزئية» لهذا اللقاح."); return@Column }
         if (tpl == null) { Note("لا يوجد نموذج «شهادة صحية» لهذا اللقاح. أضفه من «نماذج العمل»."); return@Column }
         val groups = remember(rev) { Reports.healthGroups(ch) }

@@ -117,7 +117,7 @@ private fun displayName(o: JSONObject) = o.optString("nameAr").ifBlank { o.optSt
 
 fun libraryFile(id: String): File = File(Store.blobDir("library"), Store.safeName(id))
 
-private fun readPicked(ctx: android.content.Context, uri: Uri): Pair<String, ByteArray> {
+internal fun readPicked(ctx: android.content.Context, uri: Uri): Pair<String, ByteArray> {
     var name = "ملف"
     ctx.contentResolver.query(uri, null, null, null, null)?.use { c ->
         val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
