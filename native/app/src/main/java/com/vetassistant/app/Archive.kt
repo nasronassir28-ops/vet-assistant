@@ -74,6 +74,9 @@ private fun campSub(c: JSONObject): String {
 @Composable
 private fun FileRow(title: String, sub: String, onEdit: () -> Unit, bytes: () -> ByteArray?, fileName: String, onMsg: (String) -> Unit) {
     val ctx = LocalContext.current
+    var busy by remember { mutableStateOf(false) }
+    var pdf by remember { mutableStateOf<java.io.File?>(null) }
+    pdf?.let { f -> PdfPreviewDialog(f, fileName.removeSuffix(".docx")) { pdf = null } }
     Column(Modifier.fillMaxWidth().background(Card, RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         if (sub.isNotEmpty()) Text(sub, color = Muted, fontSize = 12.sp)
@@ -82,8 +85,15 @@ private fun FileRow(title: String, sub: String, onEdit: () -> Unit, bytes: () ->
             Btn("تنزيل", Modifier.weight(1f), color = Color(0xFF38BDF8)) {
                 try { val b = bytes(); if (b == null) onMsg("تعذر بناء الملف (تحقق من النماذج).") else Ops.share(ctx, b, fileName) } catch (e: Exception) { onMsg("تعذر: ${e.message}") }
             }
-            Btn("طباعة", Modifier.weight(1f), color = Accent2) {
-                try { val b = bytes(); if (b == null) onMsg("تعذر بناء الملف (تحقق من النماذج).") else if (fileName.endsWith(".docx")) Printer.printDocx(ctx, b, fileName.removeSuffix(".docx")) else Ops.open(ctx, b, fileName) } catch (e: Exception) { onMsg("تعذر: ${e.message}") }
+            Btn(if (busy) "..." else "طباعة", Modifier.weight(1f), enabled = !busy, color = Accent2) {
+                try {
+                    val b = bytes()
+                    if (b == null) onMsg("تعذر بناء الملف (تحقق من النماذج).")
+                    else if (fileName.endsWith(".docx")) {
+                        busy = true
+                        Printer.makePdf(ctx, b, fileName.removeSuffix(".docx")) { f -> busy = false; if (f == null) onMsg("تعذر إنشاء PDF") else pdf = f }
+                    } else Ops.open(ctx, b, fileName)
+                } catch (e: Exception) { busy = false; onMsg("تعذر: ${e.message}") }
             }
         }
     }
